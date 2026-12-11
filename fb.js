@@ -1,0 +1,272 @@
+/* Couche d'accès Firebase (connexion + base de données). Le reste du site ne connaît que ce fichier. */
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
+  reauthenticateWithCredential, EmailAuthProvider, deleteUser, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch }
+  from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import cfg from './firebase-config.js';
+
+export const configured = !!(cfg && cfg.apiKey && cfg.projectId && !/COLLE/i.test(cfg.apiKey));
+const DOMAIN = '@paniers-umami.app';         // les identifiants deviennent des adresses internes : marco -> marco@paniers-umami.app
+const PRICE = 200, PER_TOKEN = 5, PER_DAY = 5;
+const DAYKEYS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
+const DAYLABEL = { lun: 'Lun', mar: 'Mar', mer: 'Mer', jeu: 'Jeu', ven: 'Ven', sam: 'Sam', dim: 'Dim' };
+const DOT_MENUS = {
+  'bateau-aloe': { label: 'Menu Bateau de Sushis / Aloe Vera', price: 200 },
+  'poulet-aloe': { label: 'Menu Poulet Karaage / Aloe Vera', price: 200 },
+  'bateau-coco': { label: 'Menu Bateau de Sushis / Coco Chew', price: 215 },
+  'poulet-coco': { label: 'Menu Poulet Karaage / Coco Chew', price: 230 }
+};
+
+let auth = null, db = null, secAuth = null, persistReady = Promise.resolve();
+if (configured) {
+  const app = initializeApp(cfg);
+  auth = getAuth(app); db = getFirestore(app);
+  secAuth = getAuth(initializeApp(cfg, 'secondary'));   // sert à créer des comptes sans déconnecter l'admin
+  persistReady = setPersistence(auth, browserSessionPersistence).catch(() => {});
+}
+
+/* ---------- Utilitaires ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' $';
+const bad = (m) => { throw new Error(m); };
+function cleanStr(v, max, label) {
+  const s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) bad((label || 'Texte') + ' manquant.');
+  if (s.length > max) bad((label || 'Texte') + ' trop long.');
+  return s;
+}
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+function cleanUsername(v) {
+  const u = String(v || '').trim().toLowerCase();
+  if (!USERNAME_RE.test(u)) bad('Identifiant : 3 à 32 caractères (lettres, chiffres, point, tiret).');
+  return u;
+}
+function checkPassword(pw) {
+  if (typeof pw !== 'string' || pw.length < 8) bad('Le mot de passe doit faire au moins 8 caractères.');
+  if (pw.length > 200) bad('Mot de passe trop long.');
+  return pw;
+}
+export function friendly(e) {
+  const c = String((e && e.code) || '');
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|user-disabled/.test(c)) return 'Identifiant ou mot de passe incorrect.';
+  if (/too-many-requests/.test(c)) return 'Trop de tentatives. Réessaie dans quelques minutes.';
+  if (/email-already-in-use/.test(c)) return 'Cet identifiant existe déjà.';
+  if (/weak-password/.test(c)) return 'Mot de passe trop faible (8 caractères minimum).';
+  if (/network|unavailable/.test(c)) return 'Pas de connexion. Réessaie dans un instant.';
+  if (/permission-denied/.test(c)) return 'Action refusée : ton compte n’a pas ce droit.';
+  return (e && e.message && !/^Firebase|^\(auth|^auth\//.test(e.message)) ? e.message : 'Une erreur est survenue. Réessaie.';
+}
+
+/* ---------- Session ---------- */
+let me = null, suppress = 0, emit = null;
+async function loadProfile(u) {
+  const s = await getDoc(doc(db, 'users', u.uid));
+  if (!s.exists()) return null;
+  const d = s.data();
+  return { id: s.id, username: d.username, displayName: d.displayName, role: d.role, active: d.active === true, mustChange: d.mustChange !== false, ver: d.ver || 1 };
+}
+async function handle(u, cb) {
+  if (!u) { me = null; cb(null); return; }
+  try {
+    const p = await loadProfile(u);
+    if (!p || !p.active) { await signOut(auth); me = null; cb(null, 'Compte inconnu ou désactivé.'); return; }
+    me = p; cb(p);
+  } catch (e) { me = null; try { await signOut(auth); } catch (_) { /* ok */ } cb(null, friendly(e)); }
+}
+export function onUser(cb) {
+  persistReady.then(() => {
+    onAuthStateChanged(auth, (u) => { if (!suppress) handle(u, cb); });
+  });
+  emit = () => handle(auth.currentUser, cb);
+}
+export async function setupNeeded() {
+  try { return !(await getDoc(doc(db, 'meta', 'public'))).exists(); } catch (e) { return false; }
+}
+export async function login(username, password) {
+  await persistReady;
+  const u = String(username || '').trim().toLowerCase();
+  let email = null;
+  try { const s = await getDoc(doc(db, 'usernames', u)); if (s.exists()) email = s.data().email; } catch (_) { /* identifiant inconnu */ }
+  if (!email) { const e = new Error('x'); e.code = 'auth/invalid-credential'; throw e; }
+  await signInWithEmailAndPassword(auth, email, String(password || ''));
+}
+export async function logout() { try { await signOut(auth); } catch (_) { /* ok */ } }
+export async function setupAdmin(o) {
+  const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché'), pw = checkPassword(o.password);
+  const code = cleanStr(o.code, 100, 'Code d’installation');
+  await persistReady; suppress++;
+  try {
+    const email = username + DOMAIN, now = Date.now();
+    const cred = await createUserWithEmailAndPassword(auth, email, pw);
+    const id = cred.user.uid, b = writeBatch(db);
+    b.set(doc(db, 'meta', 'setup'), { code, createdAt: now });
+    b.set(doc(db, 'meta', 'public'), { done: true, createdAt: now });
+    b.set(doc(db, 'users', id), { username, displayName, role: 'admin', active: true, mustChange: false, authEmail: email, ver: 1, createdAt: now });
+    b.set(doc(db, 'usernames', username), { email, uid: id });
+    try { await b.commit(); }
+    catch (e) {
+      try { await deleteUser(cred.user); } catch (_) { /* ok */ }
+      if (/permission-denied/.test(String(e.code))) bad('Code d’installation incorrect, ou installation déjà faite.');
+      throw e;
+    }
+    me = { id, username, displayName, role: 'admin', active: true, mustChange: false, ver: 1 };
+    return me;
+  } finally { suppress--; }
+}
+export async function changePassword(current, next) {
+  const u = auth.currentUser;
+  const pw = checkPassword(next);
+  if (pw === current) bad('Choisis un mot de passe différent de l’actuel.');
+  try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, String(current || ''))); }
+  catch (_) { bad('Mot de passe actuel incorrect.'); }
+  await updatePassword(u, pw);
+  await updateDoc(doc(db, 'users', u.uid), { mustChange: false });
+  me = Object.assign({}, me, { mustChange: false });
+  audit('password', null, null, '', '');
+  return me;
+}
+
+/* ---------- Journal ---------- */
+function audit(action, company, week, name, detail) {
+  if (!auth || !auth.currentUser) return Promise.resolve();
+  return setDoc(doc(db, 'audit', uid()), {
+    ts: Date.now(), uid: auth.currentUser.uid, by: me ? me.displayName : '', action, company: company || null, week: week || null, name: name || '', detail: detail || ''
+  }).catch((e) => console.error(e));
+}
+export function logLogin() { return audit('login', null, null, '', ''); }
+
+/* ---------- Lecture en direct ---------- */
+export function watchWeek(key, cb, onErr) {
+  const res = { marlowe: [], lsevent: [], dot: [] }, got = {};
+  const stops = ['marlowe', 'lsevent', 'dot'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
+    res[c] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot }, Object.assign({}, got));
+  }, onErr));
+  return () => stops.forEach((s) => s());
+}
+export function watchRoster(cb, onErr) {
+  return onSnapshot(collection(db, 'rosters', 'lsevent', 'people'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export function watchAudit(cb, onErr) {
+  return onSnapshot(query(collection(db, 'audit'), orderBy('ts', 'desc'), limit(150)), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export function watchUsers(cb, onErr) {
+  return onSnapshot(collection(db, 'users'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((u) => !u.replacedBy)
+    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1 }))), onErr);
+}
+
+/* ---------- Écritures ---------- */
+const rowDoc = (company, week, id) => doc(db, 'weeks', company + '-' + week, 'rows', id);
+const emptyDays = () => Object.fromEntries(DAYKEYS.map((k) => [k, false]));
+const stamp = () => ({ ts: Date.now(), by: auth.currentUser.uid });
+
+export async function addMarlowe(week, name, tokens, menu) {
+  name = cleanStr(name, 60, 'Nom');
+  if (!Number.isInteger(tokens) || tokens < 1 || tokens > 999) bad('Jetons invalides.');
+  if (menu !== 'sushis' && menu !== 'karaage') bad('Menu invalide.');
+  const t = Date.now();
+  await setDoc(rowDoc('marlowe', week, uid()), { name, tokens, menu, createdAt: t, ...stamp() });
+  audit('add', 'marlowe', week, name, tokens + ' jeton' + (tokens > 1 ? 's' : '') + ' · ' + (menu === 'sushis' ? 'Sushis' : 'Karaage'));
+}
+export async function patchMarlowe(week, row, patch) {
+  const d = {};
+  let action, detail;
+  if ('tokens' in patch) {
+    if (!Number.isInteger(patch.tokens) || patch.tokens < 1 || patch.tokens > 999) bad('Jetons invalides.');
+    d.tokens = patch.tokens; action = 'tokens'; detail = patch.tokens + ' jeton' + (patch.tokens > 1 ? 's' : '');
+  }
+  if ('menu' in patch) {
+    if (patch.menu !== null && patch.menu !== 'sushis' && patch.menu !== 'karaage') bad('Menu invalide.');
+    d.menu = patch.menu; action = 'menu'; detail = patch.menu === 'sushis' ? 'Sushis' : patch.menu === 'karaage' ? 'Karaage' : 'aucun menu';
+  }
+  await updateDoc(rowDoc('marlowe', week, row.id), { ...d, ...stamp() });
+  audit(action, 'marlowe', week, row.name, detail);
+}
+export async function deleteRow(company, week, row) {
+  await deleteDoc(rowDoc(company, week, row.id));
+  audit('remove', company, week, row.name, '');
+}
+
+export async function addStaff(week, name, menu) {
+  name = cleanStr(name, 60, 'Nom');
+  if (menu !== 'bateau' && menu !== 'poulet') bad('Menu invalide.');
+  const id = uid(), t = Date.now(), b = writeBatch(db);
+  b.set(doc(db, 'rosters', 'lsevent', 'people', id), { name, menu, active: true, createdAt: t });
+  b.set(rowDoc('lsevent', week, id), { name, menu, days: emptyDays(), createdAt: t, ...stamp() });
+  await b.commit();
+  audit('add', 'lsevent', week, name, menu === 'bateau' ? 'Menu Bateau' : 'Menu Poulet');
+}
+export async function patchLs(week, row, patch) {
+  const days = Object.fromEntries(DAYKEYS.map((k) => [k, !!(row.days && row.days[k])]));
+  let menu = row.menu === undefined ? null : row.menu, action, detail;
+  if ('menu' in patch) {
+    if (patch.menu !== null && patch.menu !== 'bateau' && patch.menu !== 'poulet') bad('Menu invalide.');
+    menu = patch.menu; action = 'menu'; detail = menu === 'bateau' ? 'Menu Bateau' : menu === 'poulet' ? 'Menu Poulet' : 'aucun menu';
+  }
+  if ('days' in patch) {
+    const diff = DAYKEYS.filter((k) => !!patch.days[k] !== days[k]);
+    DAYKEYS.forEach((k) => { days[k] = patch.days[k] === true; });
+    if (diff.length) { action = 'day'; detail = diff.map((k) => (days[k] ? 'coché ' : 'décoché ') + DAYLABEL[k]).join(', '); }
+  }
+  const data = { name: row.name, menu, days, ...stamp() };
+  if (!row.hasRow) data.createdAt = Date.now();
+  await setDoc(rowDoc('lsevent', week, row.id), data, { merge: true });
+  if ('menu' in patch) await setDoc(doc(db, 'rosters', 'lsevent', 'people', row.id), { name: row.name, menu }, { merge: true });
+  if (action) audit(action, 'lsevent', week, row.name, detail);
+}
+export async function removeStaff(week, row) {
+  await setDoc(doc(db, 'rosters', 'lsevent', 'people', row.id), { name: row.name, active: false }, { merge: true });
+  if (row.hasRow) await deleteDoc(rowDoc('lsevent', week, row.id));
+  audit('remove', 'lsevent', week, row.name, 'retiré de la liste');
+}
+
+export async function addDot(week, o) {
+  const d = { name: cleanStr(o.name, 60, 'Nom'), badge: true };
+  if (o.menuId === 'autre') {
+    d.menuId = 'autre'; d.label = cleanStr(o.label, 80, 'Description');
+    if (!Number.isInteger(o.amount) || o.amount < 1 || o.amount > 1000000) bad('Montant invalide.');
+    d.amount = o.amount;
+  } else {
+    const m = DOT_MENUS[o.menuId]; if (!m) bad('Menu invalide.');
+    d.menuId = o.menuId; d.label = m.label; d.amount = m.price;
+  }
+  await setDoc(rowDoc('dot', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
+  audit('add', 'dot', week, d.name, d.label + ' · ' + money(d.amount));
+}
+
+/* ---------- Comptes (administrateurs) ---------- */
+async function createAuthUser(email, password) {
+  const cred = await createUserWithEmailAndPassword(secAuth, email, password);
+  const id = cred.user.uid;
+  await signOut(secAuth);
+  return id;
+}
+export async function createUser(o) {
+  const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché');
+  const role = o.role === 'admin' ? 'admin' : 'staff', pw = checkPassword(o.password);
+  if ((await getDoc(doc(db, 'usernames', username))).exists()) bad('Cet identifiant existe déjà.');
+  const email = username + DOMAIN, id = await createAuthUser(email, pw), b = writeBatch(db);
+  b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, createdAt: Date.now() });
+  b.set(doc(db, 'usernames', username), { email, uid: id });
+  await b.commit();
+  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : 'équipe') + ')');
+}
+export async function updateUser(user, patch) {
+  const d = {}, ch = [];
+  if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
+  if ('role' in patch) { d.role = patch.role === 'admin' ? 'admin' : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : 'équipe')); }
+  if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
+  await updateDoc(doc(db, 'users', user.id), d);
+  audit('user-edit', null, null, user.displayName, ch.join(', '));
+}
+/* Sans serveur, un mot de passe ne peut pas être changé pour quelqu'un d'autre : on crée un nouveau compte pour le même identifiant et on désactive l'ancien. */
+export async function resetUser(user, password) {
+  const pw = checkPassword(password), ver = (user.ver || 1) + 1;
+  const email = user.username + '+v' + ver + DOMAIN, id = await createAuthUser(email, pw), b = writeBatch(db);
+  b.set(doc(db, 'users', id), { username: user.username, displayName: user.displayName, role: user.role, active: true, mustChange: true, authEmail: email, ver, createdAt: Date.now() });
+  b.update(doc(db, 'usernames', user.username), { email, uid: id });
+  b.update(doc(db, 'users', user.id), { active: false, replacedBy: id });
+  await b.commit();
+  audit('user-edit', null, null, user.displayName, 'mot de passe réinitialisé');
+}

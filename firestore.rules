@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(id) { return /databases/$(database)/documents/users/$(id); }
+    function profile() { return get(userPath(request.auth.uid)).data; }
+    // Membre = compte existant, actif, qui a deja choisi son mot de passe personnel.
+    function isMember() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        && profile().active == true && profile().mustChange == false;
+    }
+    function isAdmin() { return isMember() && profile().role == 'admin'; }
+    // Installation : possible une seule fois, avec le code secret ci-dessous.
+    function setupOpen() { return !exists(/databases/$(database)/documents/meta/public); }
+    function setupBatch() { return existsAfter(/databases/$(database)/documents/meta/setup); }
+    function okName(v) { return v is string && v.size() >= 1 && v.size() <= 60; }
+
+    match /meta/setup {
+      allow create: if signedIn() && setupOpen() && request.resource.data.code == 'CHANGE-MOI';
+    }
+    match /meta/public {
+      allow get: if true;
+      allow create: if signedIn() && setupOpen() && setupBatch();
+    }
+
+    match /users/{id} {
+      allow get: if signedIn() && (request.auth.uid == id || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        || (setupOpen() && signedIn() && request.auth.uid == id && setupBatch()
+            && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == id && resource.data.active == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange'])
+            && request.resource.data.mustChange == false);
+      allow delete: if false;
+    }
+
+    // Table identifiant -> adresse interne, lisible sans connexion pour pouvoir se connecter.
+    match /usernames/{name} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin() || (setupOpen() && signedIn() && setupBatch());
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /weeks/{wk}/rows/{id} {
+      allow read, delete: if isMember();
+      allow create, update: if isMember()
+        && okName(request.resource.data.name) && request.resource.data.ts is number
+        && request.resource.data.by == request.auth.uid
+        && (!wk.matches('marlowe-.*') || (request.resource.data.tokens is int
+              && request.resource.data.tokens >= 1 && request.resource.data.tokens <= 999
+              && request.resource.data.get('menu', null) in [null, 'sushis', 'karaage']))
+        && (!wk.matches('lsevent-.*') || request.resource.data.get('menu', null) in [null, 'bateau', 'poulet'])
+        && (!wk.matches('dot-.*') || (request.resource.data.badge == true
+              && request.resource.data.amount is int
+              && request.resource.data.amount >= 1 && request.resource.data.amount <= 1000000));
+    }
+
+    match /rosters/{co}/people/{id} {
+      allow read: if isMember();
+      allow create, update: if isMember() && okName(request.resource.data.name);
+      allow delete: if false;
+    }
+
+    match /audit/{id} {
+      allow read: if isAdmin();
+      allow create: if isMember() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}
