@@ -164,6 +164,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 .pill{font-size:12px;letter-spacing:.03em;padding:3px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,var(--line));color:var(--paper);background:color-mix(in srgb,var(--brand) 16%,transparent)}
 .how{margin-top:18px;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--brand) 8%,var(--panel))}
 .how summary{cursor:pointer;padding:12px 16px;font:800 18px/1.1 var(--display)}
+.dupnote{margin-top:8px;padding:9px 12px;border-radius:10px;border:1px solid #d9a441;background:rgba(217,164,65,.12);color:#f3d28a;font-size:13.5px;line-height:1.4}
 .vid{margin-top:12px}.vidbody{padding:0 16px 16px}.vidbody video{display:block;width:100%;max-width:820px;margin:0 auto;border-radius:12px;border:1px solid var(--line);background:#000}
 .howbody{display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:0 16px 16px}
 .howbody ol{flex:1 1 320px;margin:0;padding-left:22px;display:grid;gap:6px}
@@ -698,6 +699,31 @@ function renderTiles(){
 }
 
 /* Formulaire d'ajout */
+
+/* ---------- Doublons ---------- */
+function sameRows(cid,name){var k=norm(clean(name));if(!k)return [];return (cid==='lsevent'?lsRows():state.rows[cid]).filter(function(r){return norm(clean(r.name))===k;});}
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function todayIdx(){var t=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});for(var i=0;i<7;i++){if(ymd(addDays(state.monday,i))===t)return i;}return -1;}
+function lsDupInfo(name){
+  var r=sameRows('lsevent',name)[0];if(!r)return null;
+  var i=todayIdx(),d=i>-1?DAYS[i]:null;
+  return {row:r,day:d,ticked:!!(d&&r.days&&r.days[d[0]])};
+}
+function lsDupHandle(info){
+  var r=info.row,d=info.day;
+  if(!d){toast('« '+r.name+' » est déjà enregistré dans la liste.');return Promise.resolve();}
+  if(info.ticked){toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') est déjà cochée, il a déjà récupéré ses menus.',true);return Promise.resolve();}
+  return lDay(r,d[0]).then(function(ok){if(ok!==false)toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') vient d’être cochée.');});
+}
+function dupNoteText(cid,name){
+  if(cid==='lsevent'){var i=lsDupInfo(name);if(!i)return '';
+    if(!i.day)return '⚠ « '+i.row.name+' » est déjà enregistré dans la liste.';
+    return i.ticked?'⚠ « '+i.row.name+' » est déjà enregistré. La case d’aujourd’hui ('+i.day[1]+') est déjà cochée : il a déjà récupéré ses menus.'
+      :'⚠ « '+i.row.name+' » est déjà enregistré. En validant, la case d’aujourd’hui ('+i.day[1]+') sera cochée.';}
+  var rs=sameRows(cid,name);if(!rs.length)return '';
+  if(cid==='marlowe'){var tk=0;rs.forEach(function(r){tk+=r.tokens||0;});return '⚠ « '+rs[0].name+' » est déjà dans la liste cette semaine ('+tk+' jeton'+(tk>1?'s':'')+'). Pour changer ses jetons, modifie sa ligne dans le tableau.';}
+  return '⚠ « '+rs[0].name+' » est déjà passé '+rs.length+' fois cette semaine.';
+}
 function renderForm(){
   var c=cur(),f=$('#pForm');
   if(!c){return;}
@@ -706,7 +732,8 @@ function renderForm(){
   if(!state.adding)return;
   var S=state.form;
   var nameInp=h('input',{type:'text',id:'f-name',maxlength:'60',placeholder:'Nom Prénom',required:true,value:S.name||'',oninput:function(e){S.name=e.target.value;sync();}});
-  var nameField=h('div',{class:'field name'},h('label',{for:'f-name',text:'Nom / Prénom'}),nameInp);
+  var warn=h('div',{class:'dupnote',role:'status',hidden:true});
+  var nameField=h('div',{class:'field name'},h('label',{for:'f-name',text:'Nom / Prénom'}),nameInp,warn);
   var sum=h('span',{class:'sum'}),hint=h('span',{class:'hint'}),submit=h('button',{class:'btn primary',type:'submit',text:'Enregistrer'});
   var extra=[],syncFn=function(){};
   function sync(){syncFn();}
@@ -727,14 +754,15 @@ function renderForm(){
     valid=function(){return clean(S.name)&&S.menu;};
     var sy=function(){sum.textContent=S.tokens*PER_TOKEN+' menus · '+money(S.tokens*PER_TOKEN*PRICE);hint.textContent=valid()?'':'Indique le nom et choisis un menu.';};
     var sync0=sy;
-    var onSubmit=function(){return mAdd(clean(S.name),S.tokens,S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Ajouté.');state.form={tokens:1};renderForm();var n=$('#f-name');if(n)n.focus();});};
+    var onSubmit=function(){var dup=sameRows('marlowe',S.name).length>0;return mAdd(clean(S.name),S.tokens,S.menu).then(function(ok){if(ok===false){syncFn();return;}toast(dup?'Ajouté. Attention : ce nom était déjà dans la liste cette semaine.':'Ajouté.',dup);state.form={tokens:1};renderForm();var n=$('#f-name');if(n)n.focus();});};
     return finish(sy,onSubmit);
   }
   if(c.mode==='jours'){
     extra=[h('div',{class:'field wide'},h('span',{class:'lab',text:'Menu (Bateau ou Poulet)'}),chips([{id:'bateau',label:'Menu Bateau',sub:'Bateau de Sushis + Aloe Vera'},{id:'poulet',label:'Menu Poulet',sub:'Poulet Karaage + Aloe Vera'}],'menu'))];
-    valid=function(){return clean(S.name)&&S.menu;};
+    valid=function(){return clean(S.name)&&(S.menu||lsDupInfo(S.name));};
     var sy2=function(){sum.textContent='5 menus par jour · 1 000 $ par jour récupéré';hint.textContent=valid()?'Les jours se cochent ensuite dans le tableau.':'Indique le nom et choisis un menu.';};
-    var onSubmit2=function(){return lAdd(clean(S.name),S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Employé ajouté à la liste.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
+    var onSubmit2=function(){var di=lsDupInfo(S.name);if(di){return lsDupHandle(di).then(function(){state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});}
+      return lAdd(clean(S.name),S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Employé ajouté à la liste.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
     return finish(sy2,onSubmit2);
   }
   /* DOT */
@@ -752,11 +780,11 @@ function renderForm(){
   var sy3=function(){sum.textContent=S.menuId?money(priceOf()):'';hint.textContent=valid()?'':!S.badge?'Coche la carte ou le badge pour enregistrer.':'Indique le nom et choisis un menu.';};
   var onSubmit3=function(){var m=DOT_MENUS.filter(function(x){return x.id===S.menuId;})[0];
     var label=m?m.label+' / '+m.sub:clean(S.label);
-    return dAdd(clean(S.name),S.menuId,label,priceOf()).then(function(ok){if(ok===false){syncFn();return;}toast('Passage enregistré.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
+    var dup=sameRows('dot',S.name).length;return dAdd(clean(S.name),S.menuId,label,priceOf()).then(function(ok){if(ok===false){syncFn();return;}toast(dup?'Passage enregistré. Attention : déjà passé '+dup+' fois cette semaine.':'Passage enregistré.',dup>0);state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
   return finish(sy3,onSubmit3);
 
   function finish(sy,onSubmit){
-    syncFn=function(){sy();submit.disabled=!valid();};
+    syncFn=function(){sy();var t=dupNoteText(c.id,S.name);warn.textContent=t;warn.hidden=!t;submit.disabled=!valid();};
     f.onsubmit=function(e){e.preventDefault();if(!valid())return;submit.disabled=true;onSubmit();};
     f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':'Nouvel employé'}),
       h('div',{class:'fields'},nameField),h('div',{class:'fields'},extra),
