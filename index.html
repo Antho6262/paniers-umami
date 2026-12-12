@@ -164,6 +164,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 .pill{font-size:12px;letter-spacing:.03em;padding:3px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,var(--line));color:var(--paper);background:color-mix(in srgb,var(--brand) 16%,transparent)}
 .how{margin-top:18px;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--brand) 8%,var(--panel))}
 .how summary{cursor:pointer;padding:12px 16px;font:800 18px/1.1 var(--display)}
+.vid{margin-top:12px}.vidbody{padding:0 16px 16px}.vidbody video{display:block;width:100%;max-width:820px;margin:0 auto;border-radius:12px;border:1px solid var(--line);background:#000}
 .howbody{display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:0 16px 16px}
 .howbody ol{flex:1 1 320px;margin:0;padding-left:22px;display:grid;gap:6px}
 .howbody li::marker{color:var(--brand);font-weight:800}
@@ -328,15 +329,18 @@ var COMPANIES=[
   {id:'marlowe',hash:'marlowe',name:'Marlowe Vineyard',logo:'logo-marlowe.png',brand:'#2f7a5a',on:'#ffffff',mode:'jetons',
    blurb:'Contrat à jetons. Chaque employé reçoit des jetons et choisit une seule sorte de menu.',
    rules:['1 jeton = 5 menus','1 jeton = 1 000 $','Bateau de Sushis / Aloe Vera : 200 $','Poulet Karaage / Aloe Vera : 200 $'],
+   video:'tuto-marlowe.mp4',
    how:['Ajoute l’employé avec son nombre de jetons.','Il choisit une seule sorte de menu : Sushis ou Karaage.','1 jeton donne 5 menus, soit 1 000 $. Le total de la semaine se calcule tout seul.','Pour corriger un nombre de jetons ou un menu, modifie la ligne dans le tableau.','Chaque lundi, une nouvelle semaine vide commence.']},
   {id:'lsevent',hash:'lsevent',name:'LS Event',logo:'logo-lsevent.png',brand:'#19c3d9',on:'#06222a',mode:'jours',
    blurb:'Paniers repas par jour. On choisit Bateau ou Poulet, puis on coche les jours où le panier est récupéré.',
    rules:['5 menus par personne et par jour','200 $ le menu','Menu Bateau = Bateau de Sushis + Aloe Vera','Menu Poulet = Poulet Karaage + Aloe Vera'],
+   video:'tuto-lsevent.mp4',
    how:['Ajoute chaque employé une seule fois : la liste se reporte automatiquement sur toutes les semaines.','Choisis son menu : Bateau ou Poulet.','Chaque jour où il vient, coche la case du jour (lundi à dimanche) sur sa ligne.','Un jour coché = 5 menus = 1 000 $. Le total de la semaine se calcule tout seul.','Un employé qui part se retire de la liste.']},
   {id:'dot',hash:'dot',name:'DOT',logo:'logo-dot.png',brand:'#8ea4bd',on:'#0d1520',mode:'badge',
    blurb:'Passage au comptoir. L’employé montre sa carte ou son badge, choisit son menu, on note son nom et on coche le menu.',
    rules:['Carte, badge ou gilet à vérifier','Aloe Vera : 200 $','Coco Chew : 215 $ (Bateau) · 230 $ (Poulet)','Autre menu : saisie à la main'],
-   how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte ou badge présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Chaque lundi, une nouvelle semaine vide commence.'],
+   video:'tuto-dot.mp4',
+   how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte, badge ou gilet présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Chaque lundi, une nouvelle semaine vide commence.'],
    example:'exemple-badge.png'}
 ];
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
@@ -528,6 +532,7 @@ function renderPanel(){
     h('div',{},h('h2',{text:c.name}),h('p',{text:c.blurb}),h('div',{class:'rules'},c.rules.map(function(r){return h('span',{class:'pill',text:r});}))));
   var how=$('#pHow');how.textContent='';
   if(c.how){var det=h('details',{class:'how',open:true},h('summary',{text:'Comment ça marche'}),h('div',{class:'howbody'},h('ol',{},c.how.map(function(t){return h('li',{text:t});})),c.example?h('figure',{},h('img',{src:c.example,alt:'Exemple de badge'}),h('figcaption',{text:'Exemple de badge'})):null));how.append(det);}
+  if(c.video){how.append(h('details',{class:'how vid'},h('summary',{text:'Tuto vidéo'}),h('div',{class:'vidbody'},h('video',{controls:true,preload:'metadata',playsinline:true,src:c.video+'#t=0.6'}))));}
   renderTools();renderForm();renderData();
 }
 
