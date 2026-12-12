@@ -530,11 +530,152 @@ function renderPanel(){
   if(c.how){var det=h('details',{class:'how',open:true},h('summary',{text:'Comment ça marche'}),h('div',{class:'howbody'},h('ol',{},c.how.map(function(t){return h('li',{text:t});})),c.example?h('figure',{},h('img',{src:c.example,alt:'Exemple de badge'}),h('figcaption',{text:'Exemple de badge'})):null));how.append(det);}
   renderTools();renderForm();renderData();
 }
+
+/* ---------- Export image ---------- */
+
+function invoiceHtml(c,wt,wr,E,now){
+  var rows=viewRows(c.id),G={},order=[];
+  function add(key,desc,sub,qty,unit,people){
+    if(!qty)return;
+    if(!G[key]){G[key]={desc:desc,sub:sub,qty:0,unit:unit,n:0};order.push(key);}
+    G[key].qty+=qty;G[key].n+=people||0;
+  }
+  var DESC={sushis:'Menu Bateau de Sushis / Aloe Vera',karaage:'Menu Poulet Karaage / Aloe Vera',none:'Menu non précisé'};
+  if(c.id==='marlowe'){
+    rows.forEach(function(r){var k=r.menu||'none';add(k,DESC[k],'',(r.tokens||0)*PER_TOKEN,PRICE,r.tokens||0);});
+    order.forEach(function(k){G[k].sub=G[k].n+' jeton'+(G[k].n>1?'s':'')+' (1 jeton = 5 menus)';});
+  }else if(c.id==='lsevent'){
+    rows.forEach(function(r){var n=dayCount(r);if(!n)return;var k=r.menu==='bateau'?'sushis':r.menu==='poulet'?'karaage':'none';add(k,DESC[k],'',n*PER_DAY,PRICE,n);});
+    order.forEach(function(k){G[k].sub=G[k].n+' jour'+(G[k].n>1?'s':'')+' de présence (5 menus par jour)';});
+  }else{
+    rows.forEach(function(r){var a=+r.amount||0,l=r.label||'Autre menu';add(l+'|'+a,l,'',1,a,1);});
+  }
+  var tot=0,body='';
+  order.forEach(function(k){var g=G[k],m=g.qty*g.unit;tot+=m;
+    body+='<tr><td><b>'+E(g.desc)+'</b>'+(g.sub?'<br><span class="s">'+E(g.sub)+'</span>':'')+'</td><td class="r">'+nf.format(g.qty)+'</td><td class="r">'+E(money(g.unit))+'</td><td class="r">'+E(money(m))+'</td></tr>';});
+  var code={marlowe:'MLV',lsevent:'LSE',dot:'DOT'}[c.id]||'XXX';
+  var num='UMI-'+weekKey()+'-'+code;
+  var day=new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'long',year:'numeric'});
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture</title><style>'+
+  '*{box-sizing:border-box}body{margin:0;padding:34px 36px;background:#fff;font:14px/1.5 Helvetica,Arial,sans-serif;color:#1d1a18}'+
+  '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:16px;border-bottom:3px solid '+E(c.brand)+'}'+
+  '.top img{height:84px;width:auto}.top .t{text-align:right}.top h1{margin:0;font:700 34px/1 Georgia,serif;letter-spacing:.12em}'+
+  '.top .t p{margin:6px 0 0;color:#4a433e}.top .t b{color:#1d1a18}'+
+  '.parties{display:flex;gap:16px;margin:20px 0 6px}.box{flex:1;border:1px solid #ddd5cb;border-radius:10px;padding:14px 16px;background:#faf7f2}'+
+  '.box small{display:block;color:#7a716a;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}'+
+  '.box b{font:700 19px/1.2 Georgia,serif}.box img{height:46px;width:auto;float:right;margin-left:12px}'+
+  '.per{margin:14px 0 14px;color:#4a433e}.per b{color:#1d1a18}'+
+  'table{width:100%;border-collapse:collapse}th{background:#efe9e0;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#4a433e;padding:9px 10px;border-bottom:2px solid #cfc5b8}'+
+  'td{padding:11px 10px;border-bottom:1px solid #e6dfd5;vertical-align:top}.r{text-align:right;font-variant-numeric:tabular-nums}th.r{text-align:right}.s{color:#7a716a;font-size:12px}'+
+  '.tot{display:flex;justify-content:flex-end;margin-top:18px}.tot div{min-width:300px;background:'+E(c.brand)+';color:'+E(c.on)+';border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}'+
+  '.tot span{font-size:12px;letter-spacing:.1em;text-transform:uppercase}.tot b{font:700 28px/1 Georgia,serif}'+
+  '.foot{margin-top:30px;display:flex;justify-content:space-between;color:#7a716a;font-size:11px;border-top:1px solid #ddd5cb;padding-top:8px}'+
+  '</style></head><body>'+
+  '<div class="top"><img src="%%U%%" alt="Umami Restaurant"><div class="t"><h1>FACTURE</h1><p>Réf. <b>'+E(num)+'</b></p><p>Émise le <b>'+E(day)+'</b></p></div></div>'+
+  '<div class="parties"><div class="box"><small>Émetteur</small><b>Umami Restaurant</b></div>'+
+  '<div class="box"><small>Client</small>'+(c.logo?'<img src="%%C%%" alt="">':'')+'<b>'+E(c.name)+'</b></div></div>'+
+  '<p class="per">Paniers repas · <b>'+E(wt)+'</b> · '+E(wr)+'</p>'+
+  (order.length?'<table><thead><tr><th>Description</th><th class="r">Qté</th><th class="r">Prix unitaire</th><th class="r">Prix total</th></tr></thead><tbody>'+body+'</tbody></table>':'<p class="s">Aucune prestation cette semaine.</p>')+
+  '<div class="tot"><div><span>Total</span><b>'+E(money(tot))+'</b></div></div>'+
+  '<div class="foot"><span>Umami Restaurant</span><span>Édité le '+E(now)+'</span></div></body></html>';
+}
+function exportReport(mode){
+  var c=cur();if(!c||state.status!=='ready')return;
+  var loaded=state.loaded[c.id]&&(c.id!=='lsevent'||state.rosterLoaded);
+  if(!loaded){toast('Les données sont en cours de chargement.',true);return;}
+  var E=function(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
+  var A=function(f){return new URL(f,location.href).href;};
+  var t=totals(c.id),rows=viewRows(c.id),th='',tb='',tf='',kpis=[];
+  var MN={sushis:'Bateau de Sushis / Aloe Vera',karaage:'Poulet Karaage / Aloe Vera',bateau:'Bateau de Sushis / Aloe Vera',poulet:'Poulet Karaage / Aloe Vera'};
+  function row(cells,cls){return '<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map(function(x){return '<td'+(x&&x.r?' class="r"':x&&x.c?' class="c"':'')+'>'+E(x&&x.v!==undefined?x.v:x)+'</td>';}).join('')+'</tr>';}
+  function R(v){return {v:v,r:1};} function C(v){return {v:v,c:1};}
+  if(c.id==='marlowe'){
+    var tok=0;rows.forEach(function(r){tok+=r.tokens||0;});
+    th='<tr><th>Employé</th><th class="r">Jetons</th><th class="r">Menus</th><th>Menu choisi</th><th class="r">Montant</th></tr>';
+    rows.forEach(function(r){var m=(r.tokens||0)*PER_TOKEN;tb+=row([r.name,R(r.tokens||0),R(m),MN[r.menu]||'Non précisé',R(money(m*PRICE))]);});
+    tf=row([ 'Total',R(tok),R(nf.format(t.menus)),'',R(money(t.total))],'tot');
+    kpis=[['Employés',t.people],['Jetons',tok],['Menus',nf.format(t.menus)],['Total à régler',money(t.total)]];
+  }else if(c.id==='lsevent'){
+    rows=rows.filter(function(r){return dayCount(r)>0;});
+    var pd={};DAYS.forEach(function(d){pd[d[0]]=0;});
+    th='<tr><th>Employé</th><th>Menu</th>'+DAYS.map(function(d,i){return '<th class="c">'+d[1]+'<br><small>'+addDays(state.monday,i).getDate()+'</small></th>';}).join('')+'<th class="r">Menus</th><th class="r">Montant</th></tr>';
+    rows.forEach(function(r){var n=dayCount(r);DAYS.forEach(function(d){if(r.days&&r.days[d[0]])pd[d[0]]++;});
+      tb+=row([r.name,r.menu==='bateau'?'Bateau':r.menu==='poulet'?'Poulet':'—'].concat(DAYS.map(function(d){return C(r.days&&r.days[d[0]]?'●':'');}),[R(n*PER_DAY),R(money(n*PER_DAY*PRICE))]));});
+    tf=row(['Total',''].concat(DAYS.map(function(d){return C(pd[d[0]]);}),[R(nf.format(t.menus)),R(money(t.total))]),'tot');
+    kpis=[['Employés servis',rows.length],['Menus',nf.format(t.menus)],['Prix du menu',money(PRICE)],['Total à régler',money(t.total)]];
+  }else{
+    th='<tr><th>Date et heure</th><th>Employé</th><th>Badge</th><th>Menu</th><th class="r">Montant</th></tr>';
+    rows.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);}).forEach(function(r){
+      tb+=row([fmtDT(r.createdAt),r.name,r.badge?'Vérifié':'Non vérifié',r.label||'—',R(money(+r.amount||0))]);});
+    tf=row(['Total','','','',R(money(t.total))],'tot');
+    kpis=[['Passages',t.people],['Badges vérifiés',t.badges+' / '+t.people],['Total à régler',money(t.total)]];
+  }
+  var wt=$('#weekTitle').textContent,wr=$('#weekRange').textContent;
+  var now=new Date().toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  var empty=!rows.length;
+  var html='<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+E('Umami - '+c.name+' - '+wt)+'</title><style>'+
+  '*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+  'body{margin:0;padding:30px 28px;background:#fff;font:14px/1.45 Helvetica,Arial,sans-serif;color:#1d1a18}'+
+  '.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 14px;border-bottom:3px solid '+E(c.brand)+'}'+
+  '.top img{height:70px;width:auto;object-fit:contain}.top .u{height:56px}'+
+  '.mid{padding:16px 0 4px}.mid small{letter-spacing:.14em;text-transform:uppercase;color:#7a716a;font-size:11px}'+
+  '.mid h1{margin:2px 0 2px;font:700 26px/1.1 Georgia,serif}.mid p{margin:0;color:#4a433e;font-size:14px}'+
+  '.kpis{display:flex;gap:10px;margin:14px 0 16px}.kpi{flex:1;border:1px solid #ddd5cb;border-radius:8px;padding:9px 12px;background:#faf7f2}'+
+  '.kpi small{display:block;color:#7a716a;font-size:10px;letter-spacing:.08em;text-transform:uppercase}.kpi b{font:700 19px/1.25 Georgia,serif}'+
+  '.kpi.main{background:'+E(c.brand)+';border-color:'+E(c.brand)+';color:'+E(c.on)+'}.kpi.main small{color:inherit;opacity:.85}'+
+  'table{width:100%;border-collapse:collapse}th{background:#efe9e0;text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:#4a433e;padding:7px 8px;border-bottom:2px solid #cfc5b8}'+
+  'td{padding:6px 8px;border-bottom:1px solid #e6dfd5}th small{font-size:11px;letter-spacing:0}.r{text-align:right;font-variant-numeric:tabular-nums}.c{text-align:center}'+
+  'tr{break-inside:avoid}tr.tot td{font-weight:700;background:#efe9e0;border-top:2px solid #cfc5b8;border-bottom:0}'+
+  '.none{padding:30px;text-align:center;color:#7a716a;border:1px dashed #cfc5b8;border-radius:8px}'+
+  '.foot{margin-top:22px;display:flex;justify-content:space-between;color:#7a716a;font-size:11px;border-top:1px solid #ddd5cb;padding-top:8px}'+
+  '</style></head><body>'+
+  '<div class="top"><img class="u" src="%%U%%" alt="Umami Restaurant">'+(c.logo?'<img src="%%C%%" alt="'+E(c.name)+'">':'')+'</div>'+
+  '<div class="mid"><small>Récapitulatif paniers repas</small><h1>'+E(c.name)+'</h1><p>'+E(wt)+' · '+E(wr)+'</p></div>'+
+  '<div class="kpis">'+kpis.map(function(k,i){return '<div class="kpi'+(i===kpis.length-1?' main':'')+'"><small>'+E(k[0])+'</small><b>'+E(k[1])+'</b></div>';}).join('')+'</div>'+
+  (empty?'<div class="none">Aucune donnée pour cette semaine.</div>':'<table><thead>'+th+'</thead><tbody>'+tb+tf+'</tbody></table>')+
+  '<div class="foot"><span>Umami Restaurant</span><span>Édité le '+E(now)+'</span></div>'+
+  '</body></html>';
+  if(mode==='invoice')html=invoiceHtml(c,wt,wr,E,now);
+  function toData(u){return fetch(A(u)).then(function(r){return r.blob();}).then(function(b){return new Promise(function(ok){var fr=new FileReader();fr.onload=function(){ok(fr.result);};fr.readAsDataURL(b);});});}
+  var fname=((mode==='invoice'?'Facture - ':'Umami - ')+c.name+' - '+wt).replace(/[^A-Za-z0-9À-ÿ \-]/g,'')+'.png';
+  var blobP=Promise.all([toData('logo-umami.png'),c.logo?toData(c.logo):''])
+  .then(function(d){
+    html=html.replace('%%U%%',d[0]).replace('%%C%%',d[1]);
+    return new Promise(function(ok,ko){
+      var fr=document.createElement('iframe');
+      fr.setAttribute('aria-hidden','true');fr.style.cssText='position:fixed;left:-9999px;top:0;width:960px;height:600px;border:0';
+      document.body.appendChild(fr);
+      fr.onload=function(){
+        var doc=fr.contentDocument,W=960,H=Math.ceil(doc.body.getBoundingClientRect().height);
+        var xml=new XMLSerializer().serializeToString(doc.documentElement);
+        fr.remove();
+        var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%">'+xml+'</foreignObject></svg>';
+        var img=new Image();
+        img.onload=function(){
+          var k=2,cv=document.createElement('canvas');cv.width=W*k;cv.height=H*k;
+          var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.scale(k,k);cx.drawImage(img,0,0);
+          cv.toBlob(function(b){b?ok(b):ko(new Error('toBlob'));},'image/png');
+        };
+        img.onerror=function(){ko(new Error('image'));};
+        img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      };
+      fr.srcdoc=html;
+    });
+  });
+  function save(b){var u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},4000);}
+  var copied=Promise.resolve(false);
+  try{if(navigator.clipboard&&window.ClipboardItem){copied=navigator.clipboard.write([new ClipboardItem({'image/png':blobP})]).then(function(){return true;},function(){return false;});}}catch(e){}
+  toast('Création de l’image…');
+  blobP.then(function(b){save(b);return copied;}).then(function(ok){toast(ok?'Image copiée et enregistrée : colle-la dans Discord (Ctrl+V).':'Image enregistrée : glisse-la dans Discord.');})
+  .catch(function(e){console.error(e);toast('Impossible de créer l’image.',true);});
+}
 function renderTools(){
   var c=cur(),box=$('#pTools');box.textContent='';
   var inp=h('input',{type:'search',id:'q',placeholder:'Rechercher un employé','aria-label':'Rechercher un employé',value:state.q,oninput:function(e){state.q=e.target.value;renderTable();}});
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
-  box.append(h('button',{class:'btn primary grow',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
+  box.append(h('button',{class:'btn ghost grow',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
+  if(state.admin)box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
+  box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
     c.mode==='badge'?'Nouveau passage':'Ajouter un employé'));
 }
 function renderData(){
