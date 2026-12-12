@@ -557,19 +557,19 @@ function invoiceHtml(c,wt,wr,E,now){
   var num='UMI-'+weekKey()+'-'+code;
   var day=new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'long',year:'numeric'});
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture</title><style>'+
-  '*{box-sizing:border-box}body{margin:0;padding:34px 36px;background:#fff;font:14px/1.5 Helvetica,Arial,sans-serif;color:#1d1a18}'+
-  '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:16px;border-bottom:3px solid '+E(c.brand)+'}'+
-  '.top img{height:84px;width:auto}.top .t{text-align:right}.top h1{margin:0;font:700 34px/1 Georgia,serif;letter-spacing:.12em}'+
-  '.top .t p{margin:6px 0 0;color:#4a433e}.top .t b{color:#1d1a18}'+
-  '.parties{display:flex;gap:16px;margin:20px 0 6px}.box{flex:1;border:1px solid #ddd5cb;border-radius:10px;padding:14px 16px;background:#faf7f2}'+
-  '.box small{display:block;color:#7a716a;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}'+
-  '.box b{font:700 19px/1.2 Georgia,serif}.box img{height:46px;width:auto;float:right;margin-left:12px}'+
-  '.per{margin:14px 0 14px;color:#4a433e}.per b{color:#1d1a18}'+
-  'table{width:100%;border-collapse:collapse}th{background:#efe9e0;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#4a433e;padding:9px 10px;border-bottom:2px solid #cfc5b8}'+
-  'td{padding:11px 10px;border-bottom:1px solid #e6dfd5;vertical-align:top}.r{text-align:right;font-variant-numeric:tabular-nums}th.r{text-align:right}.s{color:#7a716a;font-size:12px}'+
-  '.tot{display:flex;justify-content:flex-end;margin-top:18px}.tot div{min-width:300px;background:'+E(c.brand)+';color:'+E(c.on)+';border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}'+
+  '*{box-sizing:border-box}body{margin:0;padding:34px 36px;background:radial-gradient(900px 420px at 0 0,#3b130e 0,rgba(59,19,14,0) 65%),#120d0c;font:14px/1.5 Helvetica,Arial,sans-serif;color:#f3ebe0}'+
+  '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:16px;border-bottom:3px solid #e5472e}'+
+  '.top img{height:84px;width:auto}.top .t{text-align:right}.top h1{margin:0;font:700 34px/1 Georgia,serif;letter-spacing:.12em;color:#f3ebe0}'+
+  '.top .t p{margin:6px 0 0;color:#b9aa9d}.top .t b{color:#fff}.top .t b.r2{color:#ff6a4f}'+
+  '.parties{display:flex;gap:16px;margin:20px 0 6px}.box{flex:1;border:1px solid #4a2a25;border-radius:10px;padding:14px 16px;background:#1d1514}'+
+  '.box small{display:block;color:#ff6a4f;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}'+
+  '.box b{font:700 19px/1.2 Georgia,serif}.box img{height:52px;width:auto;float:right;margin-left:12px;background:#f6efe4;border-radius:10px;padding:5px}'+
+  '.per{margin:14px 0 14px;color:#b9aa9d}.per b{color:#fff}'+
+  'table{width:100%;border-collapse:collapse}th{background:#2a1714;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#f0b4a6;padding:9px 10px;border-bottom:2px solid #e5472e}'+
+  'td{padding:11px 10px;border-bottom:1px solid #35231f;vertical-align:top}td b{color:#fff}.r{text-align:right;font-variant-numeric:tabular-nums}th.r{text-align:right}.s{color:#a89a90;font-size:12px}'+
+  '.tot{display:flex;justify-content:flex-end;margin-top:18px}.tot div{min-width:300px;background:linear-gradient(135deg,#e5472e,#b82c1a);color:#fff;border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}'+
   '.tot span{font-size:12px;letter-spacing:.1em;text-transform:uppercase}.tot b{font:700 28px/1 Georgia,serif}'+
-  '.foot{margin-top:30px;display:flex;justify-content:space-between;color:#7a716a;font-size:11px;border-top:1px solid #ddd5cb;padding-top:8px}'+
+  '.foot{margin-top:30px;display:flex;justify-content:space-between;color:#a89a90;font-size:11px;border-top:1px solid #4a2a25;padding-top:8px}'+
   '</style></head><body>'+
   '<div class="top"><img src="%%U%%" alt="Umami Restaurant"><div class="t"><h1>FACTURE</h1><p>Réf. <b>'+E(num)+'</b></p><p>Émise le <b>'+E(day)+'</b></p></div></div>'+
   '<div class="parties"><div class="box"><small>Émetteur</small><b>Umami Restaurant</b></div>'+
@@ -653,7 +653,7 @@ function exportReport(mode){
         var img=new Image();
         img.onload=function(){
           var k=2,cv=document.createElement('canvas');cv.width=W*k;cv.height=H*k;
-          var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.scale(k,k);cx.drawImage(img,0,0);
+          var cx=cv.getContext('2d');cx.fillStyle=(mode==='invoice'?'#120d0c':'#fff');cx.fillRect(0,0,cv.width,cv.height);cx.scale(k,k);cx.drawImage(img,0,0);
           cv.toBlob(function(b){b?ok(b):ko(new Error('toBlob'));},'image/png');
         };
         img.onerror=function(){ko(new Error('image'));};
