@@ -136,6 +136,41 @@ function audit(action, company, week, name, detail) {
 }
 export function logLogin() { return audit('login', null, null, '', ''); }
 
+
+/* ---------- Discord : envoi des tickets ---------- */
+const HOOK = /^https:\/\/(ptb\.|canary\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+export async function getDiscord() {
+  try { const s = await getDoc(doc(db, 'meta', 'discord')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setDiscord(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'discord'), { url });
+  audit('discord-config', null, null, '', 'salon Discord configuré');
+}
+export async function sendTickets(o) {
+  const url = await getDiscord();
+  if (!url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
+  const name = String(o.name || '').trim().slice(0, 60), company = String(o.company || '').slice(0, 60);
+  const fd = new FormData();
+  fd.append('payload_json', JSON.stringify({
+    username: name.replace(/discord|clyde/ig, '·') || 'Umami',
+    content: 'Prénom Nom : ' + name + '\nDate : ' + o.date + '\nEntreprise : ' + company,
+    allowed_mentions: { parse: [] }
+  }));
+  fd.append('files[0]', o.file, o.file.name || 'tickets.png');
+  let r;
+  try { r = await fetch(url + '?wait=true', { method: 'POST', body: fd }); }
+  catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!r.ok) {
+    if (r.status === 404 || r.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (r.status === 413) throw new Error('Image trop lourde pour Discord.');
+    if (r.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + r.status + ').');
+  }
+  audit('discord', o.companyId || null, null, name, 'tickets envoyés · ' + company);
+}
+
 /* ---------- Lecture en direct ---------- */
 export function watchWeek(key, cb, onErr) {
   const res = { marlowe: [], lsevent: [], dot: [] }, got = {};

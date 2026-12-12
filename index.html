@@ -288,6 +288,14 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
   <div class="wrap"><div class="journalbox">
     <h2>Équipe</h2>
     <p>Chaque employé a son identifiant et son mot de passe. Un mot de passe donné ici est temporaire : la personne en choisit un nouveau à sa première connexion.</p>
+    <form class="addform teamform" id="dcForm" autocomplete="off">
+      <h3>Salon Discord des tickets</h3>
+      <p class="dcstate" id="dcState">Vérification…</p>
+      <div class="fields">
+        <div class="field name"><label for="dcUrl">Lien du webhook Discord</label><input id="dcUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false" autocomplete="off"></div>
+        <button class="btn primary" type="submit" id="dcBtn">Enregistrer</button>
+      </div>
+    </form>
     <form class="addform teamform" id="userForm" autocomplete="off">
       <h3>Nouveau compte</h3>
       <div class="fields">
@@ -308,6 +316,20 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 <style>
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;max-width:min(92vw,460px);padding:10px 16px;border-radius:12px;background:#2d211e;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.5);font-weight:500}
 #toast.err{border-color:#8a3a2f;color:var(--bad)}
+
+.dcstate{margin:0 0 10px;color:var(--mute);font-size:14px}.dcstate.ok{color:#7fd29a}
+#tk{position:fixed;inset:0;z-index:70;background:rgba(8,5,5,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:4vh 14px}
+#tk .card{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 20px 18px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#tk h3{margin:0 0 4px;font:700 22px/1.2 var(--display)}#tk .sub{margin:0 0 14px;color:var(--mute);font-size:14px}
+#tk .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#tk .f{display:grid;gap:5px;margin-bottom:12px}#tk .f.full{grid-column:1/-1}
+#tk label,#tk .lab{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+#tk input,#tk select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#120d0c;color:var(--text);font:inherit}
+#tk .drop{border:2px dashed #5a3a34;border-radius:14px;padding:18px;text-align:center;cursor:pointer;color:var(--mute);background:rgba(255,255,255,.02)}
+#tk .drop.on{border-color:#e5472e;background:rgba(229,71,46,.08)}#tk .drop b{color:var(--text)}
+#tk .drop img{max-width:100%;max-height:240px;border-radius:10px;display:block;margin:0 auto 8px}
+#tk .foot{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:6px}
+#tk .msg{flex:1;color:var(--mute);font-size:13.5px}#tk .msg.err{color:var(--bad)}
+@media(max-width:520px){#tk .row{grid-template-columns:1fr}}
 </style>
 <div id="toast" role="status" hidden></div>
 
@@ -675,11 +697,66 @@ function exportReport(mode){
   blobP.then(function(b){save(b);return copied;}).then(function(ok){toast(ok?'Image copiée et enregistrée : colle-la dans Discord (Ctrl+V).':'Image enregistrée : glisse-la dans Discord.');})
   .catch(function(e){console.error(e);toast('Impossible de créer l’image.',true);});
 }
+
+/* ---------- Envoi des tickets sur Discord ---------- */
+function shrinkImage(file){
+  if(file.size<=7.5*1024*1024)return Promise.resolve(file);
+  return new Promise(function(ok,ko){
+    var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){var k=Math.min(1,2000/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
+      cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);
+      cv.toBlob(function(b){b?ok(new File([b],'tickets.jpg',{type:'image/jpeg'})):ko(new Error('Image illisible.'));},'image/jpeg',.85);};
+    im.onerror=function(){URL.revokeObjectURL(u);ko(new Error('Image illisible.'));};
+    im.src=u;
+  });
+}
+function openTickets(){
+  var c=cur();if(!c||$('#tk'))return;
+  var file=null,today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});
+  var inName=h('input',{type:'text',id:'tkName',maxlength:'60',value:state.me?state.me.displayName:'',placeholder:'Prénom Nom'});
+  var inDate=h('input',{type:'date',id:'tkDate',value:today});
+  var sel=h('select',{id:'tkCo'},COMPANIES.map(function(x){return h('option',{value:x.id,text:x.name,selected:x.id===c.id?true:null});}));
+  var fileIn=h('input',{type:'file',accept:'image/*',hidden:true,id:'tkFile'});
+  var drop=h('div',{class:'drop',tabindex:'0',role:'button','aria-label':'Choisir une image'});
+  var msg=h('span',{class:'msg'}),send=h('button',{class:'btn primary',type:'submit',disabled:true,text:'Envoyer sur Discord'});
+  function showDrop(){drop.textContent='';if(file){var u=URL.createObjectURL(file);drop.append(h('img',{src:u,alt:'Aperçu des tickets'}),h('span',{},'Clique, glisse ou colle une autre image pour la remplacer.'));}
+    else drop.append(h('b',{text:'Ajoute la capture des tickets'}),h('br'),h('span',{text:'Clique ici, glisse l’image, ou colle-la avec Ctrl+V.'}));
+    send.disabled=!file||!state.dcReady;}
+  function pick(f){if(!f||!/^image\//.test(f.type)){msg.className='msg err';msg.textContent='Choisis un fichier image.';return;}
+    shrinkImage(f).then(function(g){file=g;msg.className='msg';msg.textContent='';showDrop();}).catch(function(e){msg.className='msg err';msg.textContent=e.message;});}
+  drop.onclick=function(){fileIn.click();};
+  drop.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fileIn.click();}};
+  drop.ondragover=function(e){e.preventDefault();drop.classList.add('on');};drop.ondragleave=function(){drop.classList.remove('on');};
+  drop.ondrop=function(e){e.preventDefault();drop.classList.remove('on');pick(e.dataTransfer.files[0]);};
+  fileIn.onchange=function(){pick(fileIn.files[0]);};
+  function onPaste(e){var it=[].slice.call((e.clipboardData&&e.clipboardData.items)||[]).filter(function(x){return /^image\//.test(x.type);})[0];if(it){e.preventDefault();pick(it.getAsFile());}}
+  document.addEventListener('paste',onPaste);
+  function close(){document.removeEventListener('paste',onPaste);document.removeEventListener('keydown',onKey);var m=$('#tk');if(m)m.remove();}
+  function onKey(e){if(e.key==='Escape')close();}
+  document.addEventListener('keydown',onKey);
+  var form=h('form',{class:'card',autocomplete:'off',onsubmit:function(e){
+    e.preventDefault();var nm=clean(inName.value);
+    if(!nm){msg.className='msg err';msg.textContent='Écris ton prénom et nom.';return;}
+    if(!file||!inDate.value)return;
+    var p=inDate.value.split('-'),co=CBY[sel.value];
+    send.disabled=true;msg.className='msg';msg.textContent='Envoi en cours…';
+    fb.sendTickets({name:nm,date:p[2]+'/'+p[1]+'/'+p[0],company:co.name,companyId:co.id,file:file}).then(function(){close();toast('Tickets envoyés sur Discord.');})
+      .catch(function(err){console.error(err);msg.className='msg err';msg.textContent=fb.friendly(err);send.disabled=false;});}},
+    h('h3',{text:'Envoyer les tickets sur Discord'}),h('p',{class:'sub',text:'La capture des tickets récupérés part dans le salon Discord avec ton nom, la date et l’entreprise.'}),
+    h('div',{class:'row'},h('div',{class:'f full'},h('label',{for:'tkName',text:'Prénom Nom'}),inName),h('div',{class:'f'},h('label',{for:'tkDate',text:'Date'}),inDate),h('div',{class:'f'},h('label',{for:'tkCo',text:'Entreprise'}),sel)),
+    h('div',{class:'f'},h('span',{class:'lab',text:'Image des tickets'}),drop,fileIn),
+    h('div',{class:'foot'},msg,h('button',{class:'btn ghost',type:'button',text:'Annuler',onclick:close}),send));
+  var ov=h('div',{id:'tk',role:'dialog','aria-modal':'true','aria-label':'Envoyer les tickets sur Discord',onclick:function(e){if(e.target===ov)close();}},form);
+  document.body.append(ov);showDrop();
+  state.dcReady=false;msg.textContent='Vérification du salon Discord…';
+  fb.getDiscord().then(function(u){state.dcReady=!!u;if(!u){msg.className='msg err';msg.textContent='Le salon Discord n’est pas encore configuré. Un admin doit coller le webhook dans l’onglet Équipe.';}else msg.textContent='';showDrop();});
+}
 function renderTools(){
   var c=cur(),box=$('#pTools');box.textContent='';
   var inp=h('input',{type:'search',id:'q',placeholder:'Rechercher un employé','aria-label':'Rechercher un employé',value:state.q,oninput:function(e){state.q=e.target.value;renderTable();}});
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
-  box.append(h('button',{class:'btn ghost grow',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
+  box.append(h('button',{class:'btn ghost grow',type:'button',id:'ticketBtn',onclick:openTickets},'Envoyer les tickets'));
+  box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
   if(state.admin)box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
   box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
     c.mode==='badge'?'Nouveau passage':'Ajouter un employé'));
@@ -876,7 +953,7 @@ function dotTable(rows){
 }
 
 /* ---------- Rendu : journal ---------- */
-var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de'};
+var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de',discord:'a envoyé des tickets sur Discord','discord-config':'a configuré le salon Discord'};
 function loadAudit(){renderJournal();}
 function renderJournal(){
   var box=$('#logList'),items=state.journal;box.textContent='';
@@ -902,8 +979,13 @@ function renderRoleChips(){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
+function loadDiscordBox(){
+  var st=$('#dcState');if(!st||!fb)return;
+  fb.getDiscord().then(function(u){state.dcReady=!!u;st.textContent=u?'Salon Discord configuré ✓. Colle un nouveau lien pour le changer.':'Aucun salon configuré. Dans Discord : Paramètres du salon > Intégrations > Webhooks > Nouveau webhook > Copier l’URL.';st.className='dcstate'+(u?' ok':'');});
+}
 function renderTeam(){
   if(state.tab!=='equipe')return;
+  if(!state.dcLoaded){state.dcLoaded=true;loadDiscordBox();}
   renderRoleChips();
   var host=$('#userTable');host.textContent='';
   if(!state.users.length){host.append(empty('Aucun compte','Crée le premier compte ci-dessus.'));return;}
@@ -929,6 +1011,10 @@ function renderTeam(){
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
 }
+$('#dcForm').addEventListener('submit',function(e){
+  e.preventDefault();var inp=$('#dcUrl'),b=$('#dcBtn');if(!clean(inp.value))return;
+  b.disabled=true;run(function(){return fb.setDiscord(inp.value);}).then(function(ok){b.disabled=false;if(ok){toast('Salon Discord enregistré.');inp.value='';state.dcLoaded=false;renderTeam();}});
+});
 $('#userForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#uBtn');b.disabled=true;
   run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
