@@ -42,6 +42,14 @@ function cleanUsername(v) {
   if (!USERNAME_RE.test(u)) bad('Identifiant : 3 à 32 caractères (lettres, chiffres, point, tiret).');
   return u;
 }
+function cleanIdu(v, required) {
+  const u = String(v || '').trim().toLowerCase();
+  if (!u && !required) return '';
+  if (!/^[a-z0-9-]{1,20}$/.test(u)) bad('ID Unique : 1 à 20 caractères (lettres, chiffres, tiret).');
+  return u;
+}
+/* L'ID Unique est mêlé au mot de passe côté Firebase : sans le bon ID, la connexion échoue. */
+const authPw = (pw, idu) => (idu ? pw + '::' + idu : pw);
 function checkPassword(pw) {
   if (typeof pw !== 'string' || pw.length < 8) bad('Le mot de passe doit faire au moins 8 caractères.');
   if (pw.length > 200) bad('Mot de passe trop long.');
@@ -64,7 +72,7 @@ async function loadProfile(u) {
   const s = await getDoc(doc(db, 'users', u.uid));
   if (!s.exists()) return null;
   const d = s.data();
-  return { id: s.id, username: d.username, displayName: d.displayName, role: d.role, active: d.active === true, mustChange: d.mustChange !== false, ver: d.ver || 1 };
+  return { id: s.id, username: d.username, displayName: d.displayName, role: d.role, active: d.active === true, mustChange: d.mustChange !== false, ver: d.ver || 1, idu: d.idu || '' };
 }
 async function handle(u, cb) {
   if (!u) { me = null; cb(null); return; }
@@ -83,13 +91,14 @@ export function onUser(cb) {
 export async function setupNeeded() {
   try { return !(await getDoc(doc(db, 'meta', 'public'))).exists(); } catch (e) { return false; }
 }
-export async function login(username, password) {
+export async function login(username, password, idu) {
   await persistReady;
   const u = String(username || '').trim().toLowerCase();
-  let email = null;
-  try { const s = await getDoc(doc(db, 'usernames', u)); if (s.exists()) email = s.data().email; } catch (_) { /* identifiant inconnu */ }
-  if (!email) { const e = new Error('x'); e.code = 'auth/invalid-credential'; throw e; }
-  await signInWithEmailAndPassword(auth, email, String(password || ''));
+  let email = null, need = false;
+  try { const s = await getDoc(doc(db, 'usernames', u)); if (s.exists()) { email = s.data().email; need = s.data().idu === true; } } catch (_) { /* identifiant inconnu */ }
+  const given = String(idu || '').trim().toLowerCase();
+  if (!email || (need && !/^[a-z0-9-]{1,20}$/.test(given))) { const e = new Error('x'); e.code = 'auth/invalid-credential'; throw e; }
+  await signInWithEmailAndPassword(auth, email, authPw(String(password || ''), need ? given : ''));
 }
 export async function logout() { try { await signOut(auth); } catch (_) { /* ok */ } }
 export async function setupAdmin(o) {
@@ -118,9 +127,10 @@ export async function changePassword(current, next) {
   const u = auth.currentUser;
   const pw = checkPassword(next);
   if (pw === current) bad('Choisis un mot de passe différent de l’actuel.');
-  try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, String(current || ''))); }
+  const idu = (me && me.idu) || '';
+  try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, authPw(String(current || ''), idu))); }
   catch (_) { bad('Mot de passe actuel incorrect.'); }
-  await updatePassword(u, pw);
+  await updatePassword(u, authPw(pw, idu));
   await updateDoc(doc(db, 'users', u.uid), { mustChange: false });
   me = Object.assign({}, me, { mustChange: false });
   audit('password', null, null, '', '');
@@ -345,11 +355,11 @@ async function createAuthUser(email, password) {
 }
 export async function createUser(o) {
   const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché');
-  const role = o.role === 'admin' ? 'admin' : 'staff', pw = checkPassword(o.password);
+  const role = o.role === 'admin' ? 'admin' : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
   if ((await getDoc(doc(db, 'usernames', username))).exists()) bad('Cet identifiant existe déjà.');
-  const email = username + DOMAIN, id = await createAuthUser(email, pw), b = writeBatch(db);
-  b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, createdAt: Date.now() });
-  b.set(doc(db, 'usernames', username), { email, uid: id });
+  const email = username + DOMAIN, id = await createAuthUser(email, authPw(pw, idu)), b = writeBatch(db);
+  b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, idu, createdAt: Date.now() });
+  b.set(doc(db, 'usernames', username), { email, uid: id, idu: true });
   await b.commit();
   audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : 'équipe') + ')');
 }
@@ -362,11 +372,12 @@ export async function updateUser(user, patch) {
   audit('user-edit', null, null, user.displayName, ch.join(', '));
 }
 /* Sans serveur, un mot de passe ne peut pas être changé pour quelqu'un d'autre : on crée un nouveau compte pour le même identifiant et on désactive l'ancien. */
-export async function resetUser(user, password) {
+export async function resetUser(user, password, newIdu) {
   const pw = checkPassword(password), ver = (user.ver || 1) + 1;
-  const email = user.username + '+v' + ver + DOMAIN, id = await createAuthUser(email, pw), b = writeBatch(db);
-  b.set(doc(db, 'users', id), { username: user.username, displayName: user.displayName, role: user.role, active: true, mustChange: true, authEmail: email, ver, createdAt: Date.now() });
-  b.update(doc(db, 'usernames', user.username), { email, uid: id });
+  const idu = String(newIdu || '').trim() ? cleanIdu(newIdu, true) : (user.idu || '');
+  const email = user.username + '+v' + ver + DOMAIN, id = await createAuthUser(email, authPw(pw, idu)), b = writeBatch(db);
+  b.set(doc(db, 'users', id), { username: user.username, displayName: user.displayName, role: user.role, active: true, mustChange: true, authEmail: email, ver, idu, createdAt: Date.now() });
+  b.update(doc(db, 'usernames', user.username), { email, uid: id, idu: !!idu });
   b.update(doc(db, 'users', user.id), { active: false, replacedBy: id });
   await b.commit();
   audit('user-edit', null, null, user.displayName, 'mot de passe réinitialisé');

@@ -74,6 +74,7 @@ for(var i=0;i<26;i++){var e=document.createElement('span'),z=2+Math.random()*4;e
     <p id="gateText"></p>
     <form id="loginForm" class="gform" hidden>
       <div class="field"><label for="lUser">Identifiant</label><input id="lUser" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" required></div>
+      <div class="field"><label for="lIdu">ID Unique</label><input id="lIdu" name="idu" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder="Ton ID Unique"></div>
       <div class="field"><label for="lPass">Mot de passe</label><input id="lPass" name="password" type="password" autocomplete="current-password" maxlength="200" required></div>
       <p class="gerr" id="loginErr" role="alert"></p>
       <button class="btn primary" id="loginBtn" type="submit">Se connecter</button>
@@ -318,6 +319,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
       <div class="fields">
         <div class="field name"><label for="uName">Nom affiché</label><input id="uName" type="text" maxlength="60" placeholder="Prénom Nom" required></div>
         <div class="field wide"><label for="uUser">Identifiant</label><input id="uUser" type="text" maxlength="32" placeholder="prenom.nom" autocapitalize="none" spellcheck="false" required></div>
+        <div class="field wide"><label for="uIdu">ID Unique</label><input id="uIdu" type="text" maxlength="20" placeholder="Son ID Unique" autocapitalize="none" spellcheck="false" required></div>
         <div class="field wide"><label for="uPass">Mot de passe temporaire</label><input id="uPass" type="text" maxlength="200" placeholder="8 caractères minimum" autocomplete="off" required></div>
       </div>
       <div class="fields">
@@ -1153,15 +1155,16 @@ function renderTeam(){
   renderRoleChips();
   var host=$('#userTable');host.textContent='';
   if(!state.users.length){host.append(empty('Aucun compte','Crée le premier compte ci-dessus.'));return;}
-  var head=h('tr',{},th('Nom'),th('Identifiant'),th('Rôle'),th('Statut'),th(''));
+  var head=h('tr',{},th('Nom'),th('Identifiant'),th('ID Unique'),th('Rôle'),th('Statut'),th(''));
   var users=state.users.slice().sort(function(a,b){return (b.active-a.active)||(norm(a.displayName)<norm(b.displayName)?-1:1);});
   var body=users.map(function(u){
     var self=state.me&&u.id===state.me.id,acts;
     if(state.resetFor===u.id){
       var pw=h('input',{type:'text',placeholder:'Nouveau mot de passe','aria-label':'Nouveau mot de passe pour '+u.displayName,maxlength:'200',autocomplete:'off'});
+      var idi=h('input',{type:'text',placeholder:'ID Unique','aria-label':'ID Unique de '+u.displayName,maxlength:'20',autocomplete:'off',value:u.idu||''});
       var ok=h('button',{class:'mini',type:'button',text:'Valider',onclick:function(){
-        ok.disabled=true;run(function(){return fb.resetUser(u,pw.value);}).then(function(done){if(done){toast('Mot de passe réinitialisé.');state.resetFor=null;renderTeam();}else ok.disabled=false;});}});
-      acts=h('div',{class:'inl'},pw,ok,h('button',{class:'mini',type:'button',text:'Annuler',onclick:function(){state.resetFor=null;renderTeam();}}));
+        ok.disabled=true;run(function(){return fb.resetUser(u,pw.value,idi.value);}).then(function(done){if(done){toast('Mot de passe réinitialisé.');state.resetFor=null;renderTeam();}else ok.disabled=false;});}});
+      acts=h('div',{class:'inl'},pw,idi,ok,h('button',{class:'mini',type:'button',text:'Annuler',onclick:function(){state.resetFor=null;renderTeam();}}));
       setTimeout(function(){pw.focus();},0);
     }else{
       acts=h('div',{class:'actions'},
@@ -1169,7 +1172,7 @@ function renderTeam(){
         h('button',{class:'mini',type:'button',disabled:self?true:null,text:u.role==='admin'?'Passer en équipe':'Passer admin',onclick:function(){uput(u,{role:u.role==='admin'?'staff':'admin'},'Rôle modifié.');}}),
         h('button',{class:'mini warn',type:'button',disabled:self?true:null,text:u.active?'Désactiver':'Réactiver',onclick:function(){uput(u,{active:!u.active},u.active?'Compte désactivé.':'Compte réactivé.');}}));
     }
-    return h('tr',{},h('td',{title:u.displayName,text:u.displayName+(self?' (toi)':'')}),h('td',{class:'dim',text:u.username}),
+    return h('tr',{},h('td',{title:u.displayName,text:u.displayName+(self?' (toi)':'')}),h('td',{class:'dim',text:u.username}),h('td',{class:'dim',text:u.idu||'—'}),
       h('td',{text:u.role==='admin'?'Admin':'Équipe'}),
       h('td',{class:u.active?'ok':'dim',text:(u.active?'Actif':'Désactivé')+(u.mustChange?' · mot de passe à changer':'')}),h('td',{},acts));
   });
@@ -1177,7 +1180,7 @@ function renderTeam(){
 }
 $('#userForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#uBtn');b.disabled=true;
-  run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
+  run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,idu:$('#uIdu').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
     if(ok){toast('Compte créé. Un nouveau mot de passe sera demandé à la première connexion.');$('#userForm').reset();state.uRole='staff';renderTeam();}
     b.disabled=false;
   });
@@ -1227,7 +1230,7 @@ function onUserChange(u,msg){
 }
 $('#loginForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#loginBtn');b.disabled=true;$('#loginErr').textContent='';
-  fb.login($('#lUser').value,$('#lPass').value).then(function(){$('#lPass').value='';}).catch(function(err){
+  fb.login($('#lUser').value,$('#lPass').value,$('#lIdu').value).then(function(){$('#lPass').value='';}).catch(function(err){
     $('#loginErr').textContent=fb.friendly(err);
   }).then(function(){b.disabled=false;});
 });
