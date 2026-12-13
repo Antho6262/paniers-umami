@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, deleteUser, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch }
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, where }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import cfg from './firebase-config.js';
 
@@ -149,19 +149,70 @@ export function logLogin() { return audit('login', null, null, '', ''); }
 
 /* ---------- Discord : envoi des tickets ---------- */
 const HOOK = /^https:\/\/(ptb\.|canary\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
-export async function getDiscord() {
-  try { const s = await getDoc(doc(db, 'meta', 'discord')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+export async function getDiscordCfg() {
+  try { const s = await getDoc(doc(db, 'meta', 'discord')); return s.exists() ? { url: String(s.data().url || ''), role: String(s.data().role || '') } : { url: '', role: '' }; } catch (e) { return { url: '', role: '' }; }
 }
-export async function setDiscord(url) {
-  url = String(url || '').trim();
+export async function getDiscord() { return (await getDiscordCfg()).url; }
+export async function setDiscord(url, role) {
+  url = String(url || '').trim(); role = String(role || '').trim();
   if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
-  await setDoc(doc(db, 'meta', 'discord'), { url });
+  if (role && !/^\d{5,25}$/.test(role)) throw new Error('L’ID du rôle ne contient que des chiffres.');
+  await setDoc(doc(db, 'meta', 'discord'), role ? { url, role } : { url });
   audit('discord-config', null, null, '', 'salon Discord configuré');
 }
 const slug = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'inconnu';
 async function getThread(key) {
   try { const s = await getDoc(doc(db, 'discordthreads', key)); return s.exists() ? String(s.data().id || '') : ''; } catch (e) { return ''; }
 }
+/* ---------- Réservations clients ---------- */
+export function parisMs(date, time) {            // « 2026-12-04 » + « 22:00 » (heure de Paris) -> millisecondes
+  const guess = Date.parse(date + 'T' + time + ':00Z');
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  return guess - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - guess);
+}
+const mdEsc = (t) => String(t || '').replace(/([\\*_~`|>])/g, '\\$1').replace(/@/g, '@\u200b');
+export function resaText(r) {
+  const [y, m, d] = String(r.date).split('-'), [hh, mm] = String(r.time).split(':');
+  const when = d + '/' + m + ' à ' + hh + 'h' + (mm === '00' ? '' : mm);
+  return ['Salle/Table : **' + mdEsc(r.room) + ' pour ' + r.persons + ' personne' + (r.persons > 1 ? 's' : '') + '**',
+    'Nom et Prénom : **' + mdEsc(r.name) + '**', 'Date et heure : **' + when + '**',
+    'numéro de téléphone : **' + mdEsc(r.phone) + '**', 'consommation : **' + mdEsc(r.conso) + '**',
+    r.paid ? '**Payement effectué : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : r.deposit ? '**Acompte versé : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : '**aucun payement Effectué**'].join('\n');
+}
+export async function addResa(o) {
+  const d = { room: cleanStr(o.room, 80, 'Salle / table'), name: cleanStr(o.name, 60, 'Nom et prénom'), phone: cleanStr(o.phone, 30, 'Numéro de téléphone'), conso: cleanStr(o.conso, 120, 'Consommation') };
+  const persons = Math.floor(Number(o.persons));
+  if (!(persons >= 1 && persons <= 999)) bad('Nombre de personnes invalide.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(o.time)) bad('Date ou heure invalide.');
+  const paid = o.pay === 'paid', deposit = o.pay === 'deposit', amount = (paid || deposit) ? Math.floor(Number(o.amount)) : 0;
+  if ((paid || deposit) && !(amount >= 1 && amount <= 100000000)) bad('Indique le montant versé.');
+  Object.assign(d, { persons, date: o.date, time: o.time, atMs: parisMs(o.date, o.time), paid, deposit, amount, reminded: false });
+  const id = uid();
+  await setDoc(doc(db, 'resa', id), { ...d, createdAt: Date.now(), ...stamp() });
+  audit('add', 'resa', o.date, d.name, d.room + ' · ' + o.date + ' ' + o.time);
+  return Object.assign({ id }, d);
+}
+export async function deleteResa(r) {
+  await deleteDoc(doc(db, 'resa', r.id));
+  audit('delete', 'resa', r.date, r.name, r.room);
+}
+export async function sendResa(r, title) {
+  const cfgD = await getDiscordCfg();
+  if (!cfgD.url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
+  const ping = cfgD.role ? '<@&' + cfgD.role + '>\n' : '';
+  let resp;
+  try {
+    resp = await fetch(cfgD.url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Réservations Umami', content: ping + (title ? title + '\n' : '') + resaText(r), allowed_mentions: { roles: cfgD.role ? [cfgD.role] : [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+}
+
 export async function sendTickets(o) {
   const url = await getDiscord();
   if (!url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
@@ -205,12 +256,19 @@ export async function sendTickets(o) {
 }
 
 /* ---------- Lecture en direct ---------- */
-export function watchWeek(key, cb, onErr) {
-  const res = { marlowe: [], lsevent: [], dot: [], tickets: [], hours: [] }, got = {};
+export function watchWeek(key, cb, onErr, range) {
+  const res = { marlowe: [], lsevent: [], dot: [], tickets: [], hours: [], resa: [] }, got = {};
+  const out = () => ({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot, tickets: res.tickets, hours: res.hours, resa: res.resa });
   const stops = ['marlowe', 'lsevent', 'dot', 'tickets', 'hours'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
     res[c] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot, tickets: res.tickets, hours: res.hours }, Object.assign({}, got));
+    got[c] = true; cb(out(), Object.assign({}, got));
   }, onErr));
+  if (range) {                                   // réservations : rangées par date de réservation, pas par semaine de saisie
+    stops.push(onSnapshot(query(collection(db, 'resa'), where('atMs', '>=', range.from), where('atMs', '<', range.to), orderBy('atMs')), (snap) => {
+      res.resa = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      got.resa = true; cb(out(), Object.assign({}, got));
+    }, onErr));
+  }
   return () => stops.forEach((s) => s());
 }
 export function watchRoster(cb, onErr) {

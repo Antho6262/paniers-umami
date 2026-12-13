@@ -314,6 +314,16 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
   <div class="wrap"><div class="journalbox">
     <h2>Équipe</h2>
     <p>Chaque employé a son identifiant et son mot de passe. Un mot de passe donné ici est temporaire : la personne en choisit un nouveau à sa première connexion.</p>
+    <form class="addform teamform" id="dcForm" autocomplete="off">
+      <h3>Salon Discord des réservations</h3>
+      <p class="sub">Colle le lien du webhook du salon (Discord : Paramètres du salon, Intégrations, Webhooks) et l’ID du rôle @employés pour le ping.</p>
+      <div class="fields">
+        <div class="field wide"><label for="dcUrl">Lien du webhook</label><input id="dcUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="dcRole">ID du rôle @employés</label><input id="dcRole" type="text" inputmode="numeric" maxlength="25" placeholder="123456789012345678"></div>
+        <button class="btn primary" type="submit" id="dcBtn">Enregistrer</button>
+      </div>
+      <p class="hint" id="dcState" role="status"></p>
+    </form>
     <form class="addform teamform" id="userForm" autocomplete="off">
       <h3>Nouveau compte</h3>
       <div class="fields">
@@ -347,6 +357,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 #tk .drop.on{border-color:#e5472e;background:rgba(229,71,46,.08)}#tk .drop b{color:var(--text)}
 #tk .drop img{max-width:100%;max-height:240px;border-radius:10px;display:block;margin:0 auto 8px}
 #tk .shotbig{display:block;max-width:100%;max-height:70vh;margin:0 auto 12px;border-radius:10px}
+.past{opacity:.55}
 .thumb{width:46px;height:46px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer;display:block;margin:0 auto;background:var(--ink)}
 .nothumb{color:var(--mute)}.warnico{color:var(--gold);font-weight:800;cursor:help}
 .shotdrop{border:2px dashed #5a3a34;border-radius:14px;padding:14px;text-align:center;cursor:pointer;color:var(--mute);background:rgba(255,255,255,.02)}
@@ -398,6 +409,10 @@ var COMPANIES=[
    blurb:'Chaque serveur déclare les tickets ou jetons reçus (Club 77, entreprises sans contrat…) avec la capture. Le nombre est lu sur l’image.',
    rules:['100 $ par ticket ou jeton pour le serveur','Capture obligatoire','Seuls les admins voient les totaux'],
    how:['Clique sur « Déclarer des tickets ».','Vérifie ton nom, la date et l’entreprise (Club 77 est en raccourci).','Ajoute la capture de tes tickets : clique, glisse l’image ou colle-la avec Ctrl+V.','Le nombre de tickets est lu sur la capture. Corrige-le si besoin, puis enregistre.','Les totaux sont visibles uniquement par les admins. Chaque lundi, une nouvelle semaine vide commence.']}
+  ,{id:'resa',hash:'resa',name:'Réservation client',logo:'logo-umami.png',brand:'#e0646a',on:'#1c0a0c',mode:'resa',
+   blurb:'Réservations de tables, de salles et de carrés VIP. Chaque réservation est envoyée sur Discord avec un ping @employés, puis rappelée 30 minutes avant.',
+   rules:['Message envoyé sur Discord avec le ping @employés','Rappel automatique 30 minutes avant','Acompte ou paiement : indique le montant'],
+   how:['Clique sur « Nouvelle réservation ».','Choisis la salle ou la table, et le nombre de personnes.','Écris le nom et prénom du client, son numéro de téléphone, la date et l’heure.','Indique la consommation (par défaut : à voir sur place).','Choisis le paiement : Pas payé, Acompte versé ou Payé en totalité. Demande toujours un acompte. Si c’est versé, écris le montant.','Enregistre : le message part sur Discord avec le ping @employés. Un rappel est envoyé 30 minutes avant la réservation.']}
   ,{id:'hours',hash:'hours',name:'Heures de service',logo:'logo-umami.png',brand:'#dcae52',on:'#1a1208',mode:'hours',
    video:'tuto-hours.mp4',
    blurb:'Évènements extérieurs. Note tes heures de début et de fin de service quand ta présence en tant que Serveur est requise.',
@@ -407,7 +422,7 @@ var COMPANIES=[
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
 /* ---------- État ---------- */
-var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false},
+var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
 
@@ -461,7 +476,7 @@ function setGate(kind){
   var focus={login:'#lUser',changepw:'#pCur',setup:'#sCode'}[kind];
   if(focus)setTimeout(function(){var f=$(focus);if(f)f.focus();},0);
 }
-function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false};}
+function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
   resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];
@@ -488,7 +503,7 @@ function subscribeWeek(){
   weekUnsub=fb.watchWeek(key,function(rows,got){
     if(key!==weekKey())return;
     state.rows=rows;Object.keys(got).forEach(function(c){state.loaded[c]=true;});renderData();
-  },onWatchErr);
+  },onWatchErr,{from:+state.monday,to:+addDays(state.monday,7)});
 }
 function run(fn){
   return Promise.resolve().then(fn).then(function(){return true;}).catch(function(e){console.error(e);toast(fb.friendly(e),true);return false;});
@@ -516,6 +531,7 @@ function viewRows(cid){
   var rows;
   if(cid==='lsevent')rows=lsRows();
   else if(cid==='marlowe')rows=state.rows.marlowe.slice().sort(function(a,b){return norm(a.name)<norm(b.name)?-1:norm(a.name)>norm(b.name)?1:(a.createdAt||0)-(b.createdAt||0);});
+  else if(cid==='resa')rows=state.rows.resa.slice().sort(function(a,b){return (a.atMs||0)-(b.atMs||0);});
   else rows=(cid==='tickets'?ticketRows():cid==='hours'?state.rows.hours:state.rows.dot).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
   return rows;
 }
@@ -526,6 +542,7 @@ function totals(cid){
     else if(cid==='lsevent'){var n=dayCount(r)*PER_DAY;t.menus+=n;t.total+=n*PRICE;if(dayCount(r)>0&&r.menu==='bateau')t.sushis+=n;if(dayCount(r)>0&&r.menu==='poulet')t.karaage+=n;}
     else if(cid==='tickets'){var q=r.count||0;t.menus+=q;t.total+=q*PAY;}
     else if(cid==='hours'){t.menus+=r.minutes||0;t.total+=hPay(r);}
+    else if(cid==='resa'){if((r.atMs||0)>Date.now())t.menus++;if(r.paid||r.deposit)t.total+=r.amount||0;}
     else{t.menus+=1;t.total+=(+r.amount||0);if(r.badge)t.badges++;}
   });
   if(cid==='tickets'||cid==='hours'){var sv={};rows.forEach(function(r){sv[norm(clean(r.name))]=1;});t.people=Object.keys(sv).length;}
@@ -544,6 +561,15 @@ function lDel(r){return run(function(){return fb.removeStaff(weekKey(),r);});}
 function dAdd(name,menuId,label,amount){return run(function(){return fb.addDot(weekKey(),{name:name,menuId:menuId,label:label,amount:amount});});}
 function dDel(r){return run(function(){return fb.deleteRow('dot',weekKey(),r);});}
 function tAdd(name,company,count,date,shot){return run(function(){return fb.addTickets(weekKey(),{name:name,company:company,count:count,date:date,shot:shot});});}
+var ROOMS=[
+  {id:'Carré VIP',label:'Carré VIP',sub:'2 500 $ / pers. · 4 000 $ dernière minute · 5 000 $ jacuzzi + chicha'},
+  {id:'Salle Chicha entière',label:'Salle Chicha entière',sub:'20 000 $'},
+  {id:'Salle Jardin Zen',label:'Salle Jardin Zen',sub:'15 000 $'},
+  {id:'Salle de concert',label:'Salle de concert',sub:'30 000 $ · évènements privés'},
+  {id:'Salle entière pour réception',label:'Salle entière pour réception',sub:'100 000 $'},
+  {id:'__other',label:'Autre',sub:'À écrire'}];
+function rWhen(r){var p=String(r.date).split('-'),t=String(r.time).split(':');return p[2]+'/'+p[1]+' à '+t[0]+'h'+(t[1]==='00'?'':t[1]);}
+function rDel(r){return run(function(){return fb.deleteResa(r);});}
 function hPay(r){return Math.round((r.minutes||0)*HOURLY/60);}
 function hDur(m){return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');}
 function hT(t){return String(t||'').replace(':','h');}
@@ -557,7 +583,7 @@ function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Po
 
 /* ---------- Rendu : en-tête, onglets, semaine ---------- */
 function renderTop(){
-  var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets'&&c.mode!=='hours')tot+=totals(c.id).total;});
+  var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets'&&c.mode!=='hours'&&c.mode!=='resa')tot+=totals(c.id).total;});
   var w=isoWeek(state.monday);
   $('#wtLabel').textContent='Total semaine '+w.week;
   $('#wtValue').textContent=money(tot);
@@ -569,7 +595,7 @@ function renderTabs(){
     var on=state.tab===c.hash;
     box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':on?'true':'false',style:'--brand:'+c.brand,dataset:{fk:'tab-'+c.id},onclick:function(){go(c.hash);}},
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
-      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
+      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='resa'?(state.rows.resa.length?state.rows.resa.length+' réservation'+(state.rows.resa.length>1?'s':''):'Réserver'):c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
   });
   var an=$('#adminNav');an.textContent='';
   if(state.admin){
@@ -834,10 +860,10 @@ function renderTools(){
   var c=cur(),box=$('#pTools');box.textContent='';
   var inp=h('input',{type:'search',id:'q',placeholder:'Rechercher un employé','aria-label':'Rechercher un employé',value:state.q,oninput:function(e){state.q=e.target.value;renderTable();}});
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
-  if(c.mode!=='hours'&&(c.mode!=='tickets'||state.admin))box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
-  if(state.admin&&c.mode!=='tickets'&&c.mode!=='hours')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
+  if(c.mode!=='hours'&&c.mode!=='resa'&&(c.mode!=='tickets'||state.admin))box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
+  if(state.admin&&c.mode!=='tickets'&&c.mode!=='hours'&&c.mode!=='resa')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
   box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
-    c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclarer des tickets':c.mode==='hours'?'Déclarer mes heures':'Ajouter un employé'));
+    c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclarer des tickets':c.mode==='hours'?'Déclarer mes heures':c.mode==='resa'?'Nouvelle réservation':'Ajouter un employé'));
 }
 function renderData(){
   if(state.status!=='ready')return;
@@ -851,6 +877,7 @@ function renderTiles(){
   if(c.mode==='jetons')box.append(tile('Employés',String(t.people),'cette semaine'),tile('Menus',nf.format(t.menus),nf.format(t.sushis)+' Sushis · '+nf.format(t.karaage)+' Karaage'),tile('Total menus donnés',money(t.total),'1 jeton = 1 000 $',true));
   else if(c.mode==='jours')box.append(tile('Employés',String(t.people),'dans la liste'),tile('Menus récupérés',nf.format(t.menus),nf.format(t.sushis)+' Bateau · '+nf.format(t.karaage)+' Poulet'),tile('Total de la semaine',money(t.total),'200 $ le menu',true));
   else if(c.mode==='tickets'){if(state.admin)box.append(tile('Serveurs',String(t.people),'cette semaine'),tile('Tickets reçus',nf.format(t.menus),'tickets et jetons'),tile('Gains des serveurs',money(t.total),'100 $ par ticket',true));}
+  else if(c.mode==='resa'){box.append(tile('Réservations',String(t.people),'cette semaine'),tile('À venir',String(t.menus),'pas encore passées'));if(state.admin)box.append(tile('Encaissé',money(t.total),'acomptes et paiements',true));}
   else if(c.mode==='hours'){if(state.admin)box.append(tile('Serveurs',String(t.people),'cette semaine'),tile('Heures déclarées',hDur(t.menus),'au total'),tile('À payer aux serveurs',money(t.total),'2 000 $ de l’heure',true));}
   else box.append(tile('Passages',String(t.people),'cette semaine'),tile('Badges vérifiés',t.badges+' / '+t.people,t.people===t.badges?'tout est contrôlé':'à vérifier'),tile('Total de la semaine',money(t.total),'',true));
 }
@@ -876,7 +903,7 @@ var DOT_MAX=10;
 function parisDay(ts){return new Date(ts||Date.now()).toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});}
 function dotToday(name){var k=norm(clean(name)),d=parisDay(),n=0;if(!k)return 0;state.rows.dot.forEach(function(r){if(norm(clean(r.name))===k&&parisDay(r.createdAt)===d)n++;});return n;}
 function dupNoteText(cid,name){
-  if(cid==='tickets'||cid==='hours')return '';
+  if(cid==='tickets'||cid==='hours'||cid==='resa')return '';
   if(cid==='lsevent'){var i=lsDupInfo(name);if(!i)return '';
     if(!i.day)return '⚠ « '+i.row.name+' » est déjà enregistré dans la liste.';
     return i.ticked?'⚠ « '+i.row.name+' » est déjà enregistré. La case d’aujourd’hui ('+i.day[1]+') est déjà cochée : il a déjà récupéré ses menus.'
@@ -901,6 +928,7 @@ function renderForm(){
   var nameField=h('div',{class:'field name'},h('label',{for:'f-name',text:'Nom / Prénom'}),nameInp,warn);
   if(c.mode==='tickets')nameField.querySelector('label').textContent='Serveur (prénom nom)';
   if(c.mode==='hours')nameField.querySelector('label').textContent='Prénom / Nom';
+  if(c.mode==='resa')nameField.querySelector('label').textContent='Nom et prénom du client';
   var sum=h('span',{class:'sum'}),hint=h('span',{class:'hint'}),submit=h('button',{class:'btn primary',type:'submit',text:'Enregistrer'});
   var extra=[],syncFn=function(){};
   function sync(){syncFn();}
@@ -932,6 +960,41 @@ function renderForm(){
     var onSubmit2=function(){var di=lsDupInfo(S.name);if(di){return lsDupHandle(di).then(function(){state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});}
       return lAdd(clean(S.name),S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Employé ajouté à la liste.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
     return finish(sy2,onSubmit2);
+  }
+  if(c.mode==='resa'){
+    var todayR=parisDay();
+    S.room=S.room||'';S.other=S.other||'';S.persons=S.persons||2;S.date=S.date||todayR;S.time=S.time||'';S.phone=S.phone||'';
+    if(S.conso===undefined)S.conso='à voir sur place';
+    S.pay=S.pay||'no';S.amount=S.amount||'';
+    var roomName=function(){return S.room==='__other'?clean(S.other):S.room;};
+    var otherF=h('div',{class:'field wide'},h('label',{for:'f-other',text:'Salle ou table (à écrire)'}),h('input',{type:'text',id:'f-other',maxlength:'80',value:S.other,oninput:function(e){S.other=e.target.value;sync();}}));
+    otherF.hidden=S.room!=='__other';
+    var roomBox=chips(ROOMS,'room',function(){otherF.hidden=S.room!=='__other';});
+    var pOut=h('b',{text:String(S.persons)});
+    var pStep=h('div',{class:'stepper'},h('button',{type:'button','aria-label':'Moins de personnes',text:'−',onclick:function(){S.persons=Math.max(1,S.persons-1);pOut.textContent=S.persons;sync();}}),pOut,h('button',{type:'button','aria-label':'Plus de personnes',text:'+',onclick:function(){S.persons=Math.min(999,S.persons+1);pOut.textContent=S.persons;sync();}}));
+    var amtL=h('label',{for:'f-amount',text:S.pay==='dep'?'Montant de l’acompte ($)':'Montant payé ($)'});
+    var amtF=h('div',{class:'field'},amtL,h('input',{type:'number',id:'f-amount',min:'1',step:'1',inputmode:'numeric',value:S.amount,oninput:function(e){S.amount=e.target.value;sync();}}));
+    amtF.hidden=S.pay==='no';
+    var payBox=chips([{id:'no',label:'Pas payé',sub:'pense à demander un acompte'},{id:'dep',label:'Acompte versé',sub:'indique le montant'},{id:'yes',label:'Payé en totalité',sub:'indique le montant'}],'pay',function(){amtF.hidden=S.pay==='no';amtL.textContent=S.pay==='dep'?'Montant de l’acompte ($)':'Montant payé ($)';if(!amtF.hidden){var a=$('#f-amount');if(a)a.focus();}});
+    extra=[h('div',{class:'field wide'},h('span',{class:'lab',text:'Salle / table'}),roomBox),otherF,
+      h('div',{class:'field'},h('span',{class:'lab',text:'Nombre de personnes'}),pStep),
+      h('div',{class:'field'},h('label',{for:'f-date',text:'Date'}),h('input',{type:'date',id:'f-date',value:S.date,min:todayR,oninput:function(e){S.date=e.target.value;sync();}})),
+      h('div',{class:'field'},h('label',{for:'f-time',text:'Heure'}),h('input',{type:'time',id:'f-time',value:S.time,oninput:function(e){S.time=e.target.value;sync();}})),
+      h('div',{class:'field'},h('label',{for:'f-phone',text:'Numéro de téléphone'}),h('input',{type:'text',id:'f-phone',maxlength:'30',inputmode:'tel',placeholder:'555-000-000',value:S.phone,oninput:function(e){S.phone=e.target.value;sync();}})),
+      h('div',{class:'field wide'},h('label',{for:'f-conso',text:'Consommation'}),h('input',{type:'text',id:'f-conso',maxlength:'120',value:S.conso,oninput:function(e){S.conso=e.target.value;sync();}})),
+      h('div',{class:'field wide'},h('span',{class:'lab',text:'Paiement'}),payBox),amtF];
+    valid=function(){return clean(S.name)&&roomName()&&S.persons>=1&&S.date>=todayR&&S.time&&clean(S.phone)&&clean(S.conso)&&(S.pay==='no'||+S.amount>=1);};
+    var syR=function(){sum.textContent=roomName()?roomName()+' · '+S.persons+' pers.':'';hint.textContent=valid()?'':!roomName()?'Choisis la salle ou la table.':!clean(S.name)?'Indique le nom du client.':!S.time||!S.date?'Indique la date et l’heure.':!clean(S.phone)?'Indique le numéro de téléphone.':S.pay!=='no'&&!(+S.amount>=1)?'Indique le montant versé.':'Complète les champs.';};
+    var onSubmitR=function(){
+      var pl={room:roomName(),name:clean(S.name),phone:clean(S.phone),conso:clean(S.conso),persons:S.persons,date:S.date,time:S.time,pay:S.pay==='yes'?'paid':S.pay==='dep'?'deposit':'none',amount:+S.amount};
+      return fb.addResa(pl).then(function(saved){
+        var d=new Date(pl.date+'T12:00:00');
+        if(+mondayOf(d)!==+state.monday){state.monday=mondayOf(d);resetWeekData();renderAll();subscribeWeek();}
+        state.form={};renderForm();
+        return fb.sendResa(saved).then(function(){toast('Réservation enregistrée et envoyée sur Discord.');},function(e){console.error(e);toast('Réservation enregistrée, mais le message Discord n’est pas parti : '+fb.friendly(e),true);});
+      }).catch(function(e){console.error(e);toast(fb.friendly(e),true);syncFn();});
+    };
+    return finish(syR,onSubmitR);
   }
   if(c.mode==='hours'){
     var todayH=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});S.date=S.date||todayH;S.event=S.event||'';S.start=S.start||'';S.end=S.end||'';
@@ -991,7 +1054,7 @@ function renderForm(){
   function finish(sy,onSubmit){
     syncFn=function(){sy();var t=dupNoteText(c.id,S.name);warn.textContent=t;warn.hidden=!t;submit.disabled=!valid();};
     f.onsubmit=function(e){e.preventDefault();if(!valid())return;submit.disabled=true;onSubmit();};
-    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclaration de tickets':c.mode==='hours'?'Déclaration d’heures':'Nouvel employé'}),
+    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclaration de tickets':c.mode==='hours'?'Déclaration d’heures':c.mode==='resa'?'Réservation client':'Nouvel employé'}),
       h('div',{class:'fields'},nameField),h('div',{class:'fields'},extra),
       h('div',{class:'formfoot'},submit,h('button',{class:'btn ghost',type:'button',text:'Fermer',onclick:function(){state.adding=false;renderForm();}}),sum,hint));
     sync();
@@ -1022,13 +1085,14 @@ function renderTable(){
   if(!all.length){
     host.append(c.mode==='jetons'?empty('Aucune ligne cette semaine','Ajoute le premier employé avec ses jetons.'):
       c.mode==='jours'?empty('Aucun employé dans la liste','Ajoute les employés une seule fois : la liste se retrouve chaque semaine, seuls les jours se recochent.'):
+      c.mode==='resa'?empty('Aucune réservation cette semaine','Chaque réservation enregistrée apparaît ici.'):
       c.mode==='hours'?empty('Aucune heure déclarée cette semaine','Chaque service déclaré apparaît ici.'):
       c.mode==='tickets'?empty('Aucune déclaration cette semaine','Chaque déclaration de tickets apparaît ici.'):
       empty('Aucun passage cette semaine','Chaque passage au comptoir apparaît ici.'));
     return;
   }
   if(!rows.length){host.append(empty('Aucun résultat','Aucun employé ne correspond à cette recherche.'));return;}
-  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):c.mode==='tickets'?ticketsTable(rows):c.mode==='hours'?hoursTable(rows):dotTable(rows));
+  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):c.mode==='tickets'?ticketsTable(rows):c.mode==='hours'?hoursTable(rows):c.mode==='resa'?resaTable(rows):dotTable(rows));
   if(fk){var n=host.querySelector('[data-fk="'+fk+'"]');if(n)n.focus();}
 }
 
@@ -1093,6 +1157,17 @@ function ticketsTable(rows){
   parts.push(h('h3',{class:'subh',text:'Déclarations de la semaine'}),h('table',{class:'grid'},h('thead',{},h('tr',{},heads)),h('tbody',{},body)));
   return h('div',{},parts);
 }
+function resaTable(rows){
+  var now=Date.now();
+  var head=h('tr',{},th('Date et heure'),th('Salle / table'),th('Pers.'),th('Client'),th('Téléphone'),th('Consommation'),th('Paiement'),th('Rappel'),th(''));
+  var body=rows.map(function(r){
+    var past=(r.atMs||0)<now;
+    return h('tr',{class:past?'past':''},h('td',{text:rWhen(r)}),h('td',{title:r.room,text:r.room}),h('td',{text:String(r.persons)}),h('td',{title:r.name,text:r.name}),h('td',{text:r.phone}),h('td',{title:r.conso,text:r.conso}),
+      h('td',{class:(r.paid||r.deposit)?'':'dim',text:r.paid?'Payé · '+money(r.amount):r.deposit?'Acompte · '+money(r.amount):'Pas payé'}),
+      h('td',{class:'dim',text:r.reminded?'Envoyé ✓':past?'—':'30 min avant'}),
+      h('td',{},delBtn('r-'+r.id+'-del','Supprimer',function(){rDel(r);})));});
+  return h('table',{class:'grid'},h('thead',{},head),h('tbody',{},body));
+}
 function hoursTable(rows){
   var adm=state.admin,all=viewRows('hours'),per={},order=[],parts=[],t=totals('hours');
   all.forEach(function(r){var k=norm(clean(r.name));if(!per[k]){per[k]={name:r.name,m:0};order.push(k);}per[k].m+=r.minutes||0;});
@@ -1150,8 +1225,12 @@ function renderRoleChips(){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
+function loadDiscordBox(){
+  fb.getDiscordCfg().then(function(c){$('#dcUrl').value=c.url||'';$('#dcRole').value=c.role||'';$('#dcState').textContent=c.url?(c.role?'Salon configuré, ping @employés actif.':'Salon configuré, mais sans ID de rôle : aucun ping.'):'Pas encore configuré : aucun message ne part sur Discord.';});
+}
 function renderTeam(){
   if(state.tab!=='equipe')return;
+  if(!state.dcLoaded){state.dcLoaded=true;loadDiscordBox();}
   renderRoleChips();
   var host=$('#userTable');host.textContent='';
   if(!state.users.length){host.append(empty('Aucun compte','Crée le premier compte ci-dessus.'));return;}
@@ -1178,6 +1257,10 @@ function renderTeam(){
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
 }
+$('#dcForm').addEventListener('submit',function(e){
+  e.preventDefault();var b=$('#dcBtn');b.disabled=true;
+  run(function(){return fb.setDiscord($('#dcUrl').value,$('#dcRole').value);}).then(function(ok){if(ok){toast('Salon Discord enregistré.');loadDiscordBox();}b.disabled=false;});
+});
 $('#userForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#uBtn');b.disabled=true;
   run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,idu:$('#uIdu').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
