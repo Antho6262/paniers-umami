@@ -21,5 +21,5 @@ jobs:
         env:
           FIREBASE_API_KEY: AIzaSyAATCPPbao8p3tlSpI3xnCl5pI9Be2Rq-w
           FIREBASE_PROJECT: cash-boissons
-          BOT_USER: rappel-bot
+          BOT_USER: rappel-bot+v2
           BOT_PASSWORD: ${{ secrets.BOT_PASSWORD }}
