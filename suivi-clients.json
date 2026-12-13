@@ -1,0 +1,720 @@
+[
+{
+"nom": "Stone",
+"prenom": "Kobe",
+"tel": "555-496-742",
+"days": [
+1,
+2,
+3,
+4,
+5
+]
+},
+{
+"nom": "Stone",
+"prenom": "Cameron",
+"tel": "555-457-829",
+"days": [
+1,
+2,
+3,
+4
+]
+},
+{
+"nom": "Carter",
+"prenom": "Léon",
+"tel": "555-999-990",
+"days": [
+1,
+2,
+3,
+4
+]
+},
+{
+"nom": "Love",
+"prenom": "Inter",
+"tel": "Mairesse",
+"days": [
+1,
+2,
+3
+]
+},
+{
+"nom": "Forman",
+"prenom": "Valencio",
+"tel": "555-965-307",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Verstappen",
+"prenom": "Alicia",
+"tel": "555-315-919",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Camille",
+"prenom": "Marie",
+"tel": "555-152-967",
+"days": []
+},
+{
+"nom": "Pidor",
+"prenom": "Kaleb",
+"tel": "555-188-909",
+"days": []
+},
+{
+"nom": "Collins Rodriguez",
+"prenom": "Emma",
+"tel": "555-060-306",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10
+]
+},
+{
+"nom": "Carter",
+"prenom": "Mia",
+"tel": "555-551-168",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Covington",
+"prenom": "june",
+"tel": "555-353-481",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6
+]
+},
+{
+"nom": "Keene covington",
+"prenom": "Aiden",
+"tel": "555-226-708",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6
+]
+},
+{
+"nom": "Finley",
+"prenom": "Andrew",
+"tel": "555 513 760",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8
+]
+},
+{
+"nom": "Finley",
+"prenom": "Roxane",
+"tel": "555 312 919",
+"days": [
+1
+]
+},
+{
+"nom": "Finley",
+"prenom": "Noam",
+"tel": "555 146 232",
+"days": [
+1,
+2,
+3,
+4
+]
+},
+{
+"nom": "Collins",
+"prenom": "Stella",
+"tel": "555-001-304",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11
+]
+},
+{
+"nom": "Zinzin",
+"prenom": "Hyppolite",
+"tel": "555-150-920",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Carteur",
+"prenom": "Mat",
+"tel": "555-265-210",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12
+]
+},
+{
+"nom": "Brown",
+"prenom": "Caleb",
+"tel": "555-696-59",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12
+]
+},
+{
+"nom": "Namikaze Lazy",
+"prenom": "Johnny",
+"tel": "555-115-272",
+"days": []
+},
+{
+"nom": "DRZ",
+"prenom": "Steve",
+"tel": "555-376-449",
+"days": []
+},
+{
+"nom": "Clinton",
+"prenom": "Junior",
+"tel": "555-271-819",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11
+]
+},
+{
+"nom": "Morals",
+"prenom": "Kylian",
+"tel": "555-500-094",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Callahan",
+"prenom": "Wyatt",
+"tel": "555-302-553",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Chadayev",
+"prenom": "Gauchovich",
+"tel": "555-065-296",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10
+]
+},
+{
+"nom": "Bilel",
+"prenom": "Morgan",
+"tel": "555-769-207",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12
+]
+},
+{
+"nom": "DILLINGER",
+"prenom": "Mathieu",
+"tel": "",
+"days": []
+},
+{
+"nom": "Beguin",
+"prenom": "Julie",
+"tel": "555-830-860",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11
+]
+},
+{
+"nom": "Alvarez",
+"prenom": "Rio",
+"tel": "555-463-736",
+"days": [
+1,
+2,
+3,
+4,
+5
+]
+},
+{
+"nom": "Chadayev",
+"prenom": "Khabib",
+"tel": "555-939-444",
+"days": [
+1,
+2,
+3,
+4,
+5
+]
+},
+{
+"nom": "Zova",
+"prenom": "Vikor",
+"tel": "555-840-420",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Moretti",
+"prenom": "Kais",
+"tel": "555-796-917",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Petrova",
+"prenom": "Nina",
+"tel": "555-676-801",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Péralta",
+"prenom": "Méridius",
+"tel": "555-102-102",
+"days": [
+1
+]
+},
+{
+"nom": "Naia",
+"prenom": "Reed",
+"tel": "555-048-179",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12
+]
+},
+{
+"nom": "Damon",
+"prenom": "Hayes",
+"tel": "555-286-025",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8
+]
+},
+{
+"nom": "lucrezia",
+"prenom": "rosa",
+"tel": "555-063-732",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Finley",
+"prenom": "Lola",
+"tel": "555-613-666",
+"days": [
+1
+]
+},
+{
+"nom": "Soo",
+"prenom": "Wesst",
+"tel": "555-375-540",
+"days": [
+1
+]
+},
+{
+"nom": "Ashour",
+"prenom": "Isadora",
+"tel": "555-005-793",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7
+]
+},
+{
+"nom": "Terry-waddle",
+"prenom": "Nina",
+"tel": "555-305-432",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Herrera",
+"prenom": "Diego",
+"tel": "",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11
+]
+},
+{
+"nom": "COSTA",
+"prenom": "Iris",
+"tel": "555-872-613",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+},
+{
+"nom": "Bakari",
+"prenom": "Wesley",
+"tel": "555-432-744",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"nom": "Estrabao-moretti",
+"prenom": "Roan",
+"tel": "555-062-227",
+"days": [
+1,
+2,
+3
+]
+},
+{
+"nom": "Powell",
+"prenom": "Manu",
+"tel": "555-242-919",
+"days": [
+1,
+2,
+3
+]
+},
+{
+"nom": "Coveli",
+"prenom": "Arthur",
+"tel": "555-919-446",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10
+]
+},
+{
+"nom": "West",
+"prenom": "Alex",
+"tel": "555-533-655",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6
+]
+},
+{
+"nom": "Brochard",
+"prenom": "Gina",
+"tel": "555-899-115",
+"days": []
+},
+{
+"nom": "Cody",
+"prenom": "Jay",
+"tel": "555-897-364",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6
+]
+},
+{
+"nom": "Rivers",
+"prenom": "Mel",
+"tel": "555-575-841",
+"days": [
+1,
+2,
+3,
+4,
+5,
+6,
+7,
+8,
+9,
+10,
+11,
+12,
+13
+]
+}
+]

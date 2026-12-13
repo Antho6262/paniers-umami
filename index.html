@@ -135,7 +135,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 <main id="app" hidden>
 <!-- ===== Onglets entreprises ===== -->
 <style>
-.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:8px;padding:16px 0 10px}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px;padding:16px 0 10px}
 .tab{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--mute);text-align:left;position:relative;min-width:0}
 .tab img,.tab .mono{width:42px;height:42px;object-fit:contain;flex:none}
 .tab .mono{display:grid;place-items:center;border-radius:10px;background:#2a3340;color:#cfe0f3;font:800 14px var(--display);letter-spacing:.06em}
@@ -289,6 +289,46 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 .logrow b{font-weight:600}
 @media (max-width:560px){.logrow{grid-template-columns:1fr;gap:2px}}
 </style>
+<!-- ===== Calendrier de l'avent ===== -->
+<style>
+#advent .tabsub,.avsub{display:flex;gap:8px;flex-wrap:wrap;padding:14px 0 6px}
+.avh{font:800 22px/1.1 var(--display);margin:6px 0 12px}
+.avcal td.l{text-align:left;font-weight:600}
+.avcal td:first-child{max-width:none;text-align:center}
+.avsyn{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:40px}
+.avsyn .tile.ok b{color:#6fd08c}.avsyn .tile.ko b{color:var(--bad)}
+.avgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:8px 0 40px}
+.avcase{display:grid;gap:6px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);backdrop-filter:blur(7px);min-height:112px}
+.avcase small{font-size:12px;letter-spacing:.08em;color:var(--mute)}
+.avcase b{font:700 17px/1.2 var(--display)}
+.avcase span{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
+.avcase.col{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 12%,var(--panel)),var(--panel))}
+.avcase.today{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 24px rgba(220,174,82,.35)}
+.avcase.today small{color:var(--gold);font-weight:700}
+@media (max-width:1100px){.avgrid{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:760px){.avgrid{grid-template-columns:repeat(2,1fr)}}
+.avcount{color:var(--mute);font-size:13px}
+.avwrap{max-height:72vh;overflow:auto}
+.avt{min-width:0;width:max-content}
+.avt th:nth-child(1),.avt td:nth-child(1){position:sticky;left:0;min-width:150px;max-width:150px;z-index:2;overflow:hidden;text-overflow:ellipsis}
+.avt th:nth-child(2),.avt td:nth-child(2){position:sticky;left:150px;min-width:120px;max-width:120px;z-index:2;overflow:hidden;text-overflow:ellipsis;text-align:left;font-weight:600;background:var(--panel)}
+.avt th:nth-child(3),.avt td:nth-child(3){position:sticky;left:270px;min-width:125px;max-width:125px;z-index:2;background:var(--panel);box-shadow:2px 0 0 var(--line)}
+.avt th:nth-child(-n+3){background:var(--panel-2);z-index:4}
+.avt tbody tr:hover td:nth-child(2),.avt tbody tr:hover td:nth-child(3){background:#221a18}
+.avt th small{max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.avt th,.avt td{min-width:60px}
+.avt th.today,.avt td.today{background:rgba(220,174,82,.10)}
+.avt th.today{color:var(--gold)}
+</style>
+<section id="advent" class="company" hidden>
+  <div class="band"><div class="wrap" id="avBandIn"></div></div>
+  <div class="wrap">
+    <div id="avHow"></div>
+    <div class="avsub" id="avSub" role="tablist" aria-label="Calendrier de l'avent"></div>
+    <div id="avBody"></div>
+  </div>
+</section>
+
 <section id="journal" hidden>
   <div class="wrap"><div class="journalbox">
     <h2>Journal d'activité</h2>
@@ -422,7 +462,7 @@ var COMPANIES=[
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
 /* ---------- État ---------- */
-var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
+var state={status:'loading',tab:'marlowe',avent:[],monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
 
@@ -599,6 +639,9 @@ function renderTabs(){
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
       h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='resa'?(state.rows.resa.length?state.rows.resa.length+' réservation'+(state.rows.resa.length>1?'s':''):'Réserver'):c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
   });
+  var avd=advToday();
+  box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':state.tab==='avent'?'true':'false',style:'--brand:#d9a441',dataset:{fk:'tab-avent'},onclick:function(){go('avent');}},
+    h('img',{src:'logo-umami.png',alt:''}),h('div',{},h('b',{text:'Calendrier de l’avent'}),h('small',{text:avd?'Case du jour : '+avd:'24 cases'}))));
   var an=$('#adminNav');an.textContent='';
   if(state.admin){
     [['equipe','Équipe'],['journal','Journal']].forEach(function(x){
@@ -621,7 +664,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-  var ok=COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
+  var ok=hash==='avent'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -629,8 +672,9 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe';
-  $('#panel').hidden=isJ||isT;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#weekbar').hidden=isJ||isT;
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent';
+  $('#panel').hidden=isJ||isT||isA;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#weekbar').hidden=isJ||isT||isA;
+  if(isA){renderAdvent();return;}
   if(isJ){loadAudit();return;}
   if(isT){loadUsers();return;}
   var panel=$('#panel');panel.style.setProperty('--brand',c.brand);panel.style.setProperty('--on-brand',c.on);
@@ -870,7 +914,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent')return;
   renderTiles();renderTable();
 }
 function tile(label,value,sub,main){return h('div',{class:'tile'+(main?' main':'')},h('small',{text:label}),h('b',{text:value}),h('span',{text:sub||' '}));}
@@ -1216,6 +1260,116 @@ function renderJournal(){
   });
 }
 
+/* ---------- Calendrier de l'avent ---------- */
+var ADV=[[1,"L’ame de l’équipe","Collector",1,18000,4300],[2,"Granité","Granité",2,100,20],[3,"Edamame","Entrée",2,250,60],[4,"Dragon Haze","Fumette",2,350,130],[5,"Mochis glacés","Dessert",5,100,40],[6,"Takoyaki","Plat",2,240,80],[7,"Pink Dragon Haze","Fumette",2,350,130],[8,"Luxury GrapeSoda","Mocktail",3,350,150],[9,"Caviar","Entrée",3,500,150],[10,"Dragon Smoke","Fumette",5,400,130],[11,"Pipe du Sabat","Fumette",2,450,115],[12,"Croc du Fuji","Collector",1,18000,4300],[13,"Sashimi Fugu","Plat",2,1000,120],[14,"Saké du Rituel","Alcool",2,500,100],[15,"Vin de Riz","Alcool",3,750,350],[16,"Kaiseki Royale","Plat",3,250,120],[17,"Nori Necromancer","Fumette",2,600,130],[18,"Bouquet de fleurs","Fleurs",1,2500,230],[19,"Saké Fuji","Alcool",2,1200,120],[20,"Vin Umami","Alcool",2,1000,100],[21,"Abyssale","Alcool",3,3500,350],[22,"Saké de la Sorcière","Alcool",2,500,100],[23,"Magnum de Champagne","Alcool",1,6000,350],[24,"Kitsune Hivernal","Collector",1,18000,4300]];
+var ADV_BUDGET=45000;
+var AV={sub:'cal',q:'',adding:false};
+function advLabel(p){return p[1]+(p[3]>1?' ×'+p[3]:'');}
+function advSum(){var a=0,v=0,n=0;ADV.forEach(function(p){a+=p[3]*p[5];v+=p[3]*p[4];n+=p[3];});return {achat:a,carte:v,pieces:n};}
+function advToday(){var d=parisDay().split('-');return (+d[0]===2026&&+d[1]===12&&+d[2]>=1&&+d[2]<=24)?+d[2]:0;}
+function advSorted(){return state.avent.slice().sort(function(a,b){var x=norm(a.nom+' '+a.prenom),y=norm(b.nom+' '+b.prenom);return x<y?-1:x>y?1:0;});}
+function advCal(){
+  var s=advSum();
+  var head=h('tr',{},th('Jour'),th('Produit'),th('Catégorie'),th('Quantité'),th('Prix carte unitaire'),th('Coût d’achat unitaire'),th('Coût d’achat total'),th('Valeur carte totale'));
+  var body=ADV.map(function(p){return h('tr',{},h('td',{text:String(p[0])}),h('td',{class:'l',text:p[1]}),h('td',{class:'dim',text:p[2]}),h('td',{text:'× '+p[3]}),h('td',{text:money(p[4])}),h('td',{text:money(p[5])}),h('td',{text:money(p[3]*p[5])}),h('td',{class:'money',text:money(p[3]*p[4])}));});
+  var foot=h('tr',{},h('td',{text:'TOTAL'}),h('td',{}),h('td',{}),h('td',{text:s.pieces+' pièces'}),h('td',{}),h('td',{}),h('td',{text:money(s.achat)}),h('td',{text:money(s.carte)}));
+  var syn=[['Budget maximum au prix d’achat',money(ADV_BUDGET)],['Diviseur : prix carte ÷ prix d’achat','2,0×'],['Coût d’achat d’un objet collector',money(4300)],['Valeur affichée d’un objet collector',money(18000)],['Coût d’achat total du calendrier',money(s.achat)],['Budget restant',money(ADV_BUDGET-s.achat)],['Valeur carte totale',money(s.carte)],['Statut',s.achat<=ADV_BUDGET?'Budget respecté':'Budget dépassé']];
+  return h('div',{},h('div',{class:'tablewrap'},h('table',{class:'grid avcal'},h('thead',{},head),h('tbody',{},body),h('tfoot',{},foot))),
+    h('h3',{class:'avh',text:'Synthèse du budget'}),
+    h('div',{class:'avsyn'},syn.map(function(x){return h('div',{class:'tile'+(x[0]==='Statut'?(s.achat<=ADV_BUDGET?' ok':' ko'):'')},h('small',{text:x[0]}),h('b',{text:x[1]}));})));
+}
+function advCases(){
+  var today=advToday();
+  return h('div',{class:'avgrid'},ADV.map(function(p){
+    return h('div',{class:'avcase'+(p[2]==='Collector'?' col':'')+(p[0]===today?' today':'')},
+      h('small',{text:'JOUR '+p[0]+(p[0]===today?' · AUJOURD’HUI':'')}),h('b',{text:advLabel(p)}),h('span',{text:money(p[3]*p[4])}));}));
+}
+function advClients(){
+  var box=h('div',{});
+  var tools=h('div',{class:'tools'});
+  var search=h('div',{class:'search'},h('span',{'aria-hidden':'true',text:'⌕'}),h('input',{type:'search',id:'avQ',placeholder:'Rechercher un client',autocomplete:'off',value:AV.q,oninput:function(e){AV.q=e.target.value;advTable();}}));
+  tools.append(search,h('span',{class:'avcount',id:'avCount'}));
+  var right=h('div',{class:'grow',style:'display:flex;gap:10px;flex-wrap:wrap'});
+  if(state.admin){
+    var fi=h('input',{type:'file',accept:'.json,application/json',hidden:true,id:'avFile',onchange:function(e){advImport(e.target.files&&e.target.files[0]);e.target.value='';}});
+    right.append(fi,h('button',{class:'btn ghost',type:'button',id:'avImp',onclick:function(){fi.click();}},'Importer la liste'));
+  }
+  right.append(h('button',{class:'btn primary',type:'button',id:'avAdd','aria-expanded':AV.adding?'true':'false',onclick:function(){AV.adding=!AV.adding;$('#avForm').hidden=!AV.adding;this.setAttribute('aria-expanded',AV.adding?'true':'false');if(AV.adding)$('#avNom').focus();}},'Ajouter un client'));
+  tools.append(right);
+  var form=h('form',{class:'addform',id:'avForm',hidden:!AV.adding,autocomplete:'off',onsubmit:function(e){e.preventDefault();advSubmit();}},
+    h('h3',{text:'Nouveau client'}),
+    h('div',{class:'fields'},
+      h('div',{class:'field wide'},h('label',{for:'avNom',text:'Nom'}),h('input',{type:'text',id:'avNom',maxlength:'60'})),
+      h('div',{class:'field wide'},h('label',{for:'avPre',text:'Prénom'}),h('input',{type:'text',id:'avPre',maxlength:'60'})),
+      h('div',{class:'field wide'},h('label',{for:'avTel',text:'Téléphone'}),h('input',{type:'text',id:'avTel',maxlength:'30',inputmode:'tel',placeholder:'555-000-000'}))),
+    h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'avSave'},'Enregistrer'),h('button',{class:'btn ghost',type:'button',onclick:function(){AV.adding=false;form.hidden=true;$('#avAdd').setAttribute('aria-expanded','false');}},'Fermer')));
+  box.append(tools,form,h('div',{id:'avTable'}));
+  return box;
+}
+function advSubmit(){
+  var nom=clean($('#avNom').value),pre=clean($('#avPre').value),tel=clean($('#avTel').value);
+  if(!nom||!pre){toast('Écris le nom et le prénom du client.',true);return;}
+  var k=norm(nom+' '+pre);
+  if(state.avent.some(function(c){return norm(c.nom+' '+c.prenom)===k;})){toast('Ce client est déjà dans la liste.',true);return;}
+  var b=$('#avSave');b.disabled=true;
+  run(function(){return fb.addAventClient({nom:nom,prenom:pre,tel:tel,days:[]});}).then(function(ok){
+    b.disabled=false;
+    if(ok){toast('Client ajouté.');$('#avNom').value='';$('#avPre').value='';$('#avTel').value='';AV.adding=false;$('#avForm').hidden=true;$('#avAdd').setAttribute('aria-expanded','false');}
+  });
+}
+function advImport(file){
+  if(!file)return;
+  file.text().then(function(t){
+    var list;try{list=JSON.parse(t);}catch(e){toast('Fichier illisible.',true);return;}
+    if(!Array.isArray(list)){toast('Fichier invalide.',true);return;}
+    var have={};state.avent.forEach(function(c){have[norm(c.nom+' '+c.prenom)]=1;});
+    var fresh=list.filter(function(o){return o&&clean(o.nom)&&clean(o.prenom)&&!have[norm(o.nom+' '+o.prenom)];});
+    var skipped=list.length-fresh.length;
+    if(!fresh.length){toast('Tous les clients du fichier sont déjà dans la liste.',true);return;}
+    run(function(){return fb.importAvent(fresh);}).then(function(ok){if(ok)toast(fresh.length+' clients importés'+(skipped?' · '+skipped+' déjà présents':'')+'.');});
+  });
+}
+function advTable(){
+  var host=$('#avTable');if(!host)return;
+  var old=host.querySelector('.avwrap'),sl=old?old.scrollLeft:0,st=old?old.scrollTop:0;
+  var q=norm(AV.q),list=advSorted().filter(function(c){return !q||norm(c.nom+' '+c.prenom+' '+c.tel).indexOf(q)>=0;});
+  var cnt=$('#avCount');if(cnt)cnt.textContent=list.length+' client'+(list.length>1?'s':'')+(q?' trouvé'+(list.length>1?'s':''):'');
+  host.textContent='';
+  if(!state.avent.length){host.append(empty('Aucun client dans la liste',state.admin?'Importe la liste du Google Sheet (bouton « Importer la liste ») ou ajoute le premier client.':'Ajoute le premier client avec « Ajouter un client ».'));return;}
+  if(!list.length){host.append(empty('Aucun résultat','Aucun client ne correspond à cette recherche.'));return;}
+  var today=advToday();
+  var head=h('tr',{},th('Nom'),th('Prénom'),th('Téléphone'),ADV.map(function(p){return h('th',{scope:'col',class:p[0]===today?'today':null,title:advLabel(p)},'JOUR '+p[0],h('small',{text:advLabel(p)}));}),th(''));
+  var body=list.map(function(c){
+    var have={};(c.days||[]).forEach(function(d){have[d]=1;});
+    return h('tr',{},h('td',{title:c.nom,text:c.nom}),h('td',{title:c.prenom,text:c.prenom}),h('td',{class:'dim',text:c.tel||'—'}),
+      ADV.map(function(p){var on=!!have[p[0]];return h('td',{class:p[0]===today?'today':null},tick(on,'Jour '+p[0]+' : '+c.prenom+' '+c.nom,'av-'+c.id+'-'+p[0],function(){run(function(){return fb.setAventDay(c,p[0],!on);});}));}),
+      h('td',{},delBtn('av-'+c.id+'-del','Supprimer',function(){run(function(){return fb.deleteAventClient(c);});})));});
+  var wrap=h('div',{class:'tablewrap avwrap'},h('table',{class:'grid avt'},h('thead',{},head),h('tbody',{},body)));
+  host.append(wrap);wrap.scrollLeft=sl;wrap.scrollTop=st;
+}
+function renderAdvent(){
+  var sec=$('#advent');sec.style.setProperty('--brand','#d9a441');sec.style.setProperty('--on-brand','#1a1208');
+  var s=advSum(),inner=$('#avBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Calendrier de l’avent'}),h('p',{text:'24 cases pour décembre 2026 : les produits de chaque jour, la vue des cases, et le suivi des clients qui viennent récupérer leur case.'}),
+    h('div',{class:'rules'},['24 cases',s.pieces+' pièces','Coche ✓ quand le client a récupéré sa case'].map(function(r){return h('span',{class:'pill',text:r});}))));
+  var how=$('#avHow');how.textContent='';
+  how.append(h('details',{class:'how'},h('summary',{text:'Comment ça marche'}),h('div',{class:'howbody'},h('ol',{},[
+    'Calendrier : les 24 produits avec leurs quantités, prix carte, coûts d’achat et le budget.',
+    'Vue cases : les 24 cases en un coup d’œil. La case du jour est mise en avant.',
+    'Suivi clients : ajoute chaque client une seule fois (nom, prénom, téléphone).',
+    'Quand un client vient récupérer sa case, coche ✓ dans la colonne du jour. Re-clique pour retirer la coche.',
+    'Chaque client garde ses coches : la liste est la même pour toute l’équipe.'].map(function(t){return h('li',{text:t});})))));
+  var tabs=$('#avSub');tabs.textContent='';
+  [['cal','Calendrier'],['cases','Vue cases'],['clients','Suivi clients']].forEach(function(x){
+    tabs.append(h('button',{class:'chip',type:'button',role:'tab','aria-pressed':AV.sub===x[0]?'true':'false',dataset:{fk:'avsub-'+x[0]},onclick:function(){AV.sub=x[0];AV.adding=false;renderAdvent();}},x[1]));
+  });
+  var body=$('#avBody');body.textContent='';
+  if(AV.sub==='cal')body.append(advCal());
+  else if(AV.sub==='cases')body.append(advCases());
+  else{body.append(advClients());advTable();}
+}
+function renderAventData(){if(state.tab==='avent'&&AV.sub==='clients')advTable();}
+
 /* ---------- Équipe ---------- */
 function loadUsers(){renderTeam();}
 function activeAdmins(){return state.users.filter(function(u){return u.role==='admin'&&u.active;}).length;}
@@ -1292,8 +1446,9 @@ function enter(u){
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=(COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
+  state.tab=(hs==='avent'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
+  unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
   unsubs.push(fb.watchRoster(function(list){state.roster=list;state.rosterLoaded=true;renderData();},onWatchErr));
   if(state.admin){
     unsubs.push(fb.watchAudit(function(list){state.journal=list;if(state.tab==='journal')renderJournal();},function(e){console.error(e);}));

@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, deleteUser, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, where }
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, where, arrayUnion, arrayRemove }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import cfg from './firebase-config.js';
 
@@ -442,4 +442,35 @@ export async function resetUser(user, password, newIdu) {
   b.update(doc(db, 'users', user.id), { active: false, replacedBy: id });
   await b.commit();
   audit('user-edit', null, null, user.displayName, 'mot de passe réinitialisé');
+}
+
+/* ---------- Calendrier de l'avent : suivi des clients ---------- */
+const cleanDays = (l) => Array.from(new Set((Array.isArray(l) ? l : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 24))).sort((a, b) => a - b);
+export function watchAvent(cb, onErr) {
+  return onSnapshot(collection(db, 'avent'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function addAventClient(o) {
+  const nom = cleanStr(o.nom, 60, 'Nom'), prenom = cleanStr(o.prenom, 60, 'Prénom'), tel = String(o.tel || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (tel.length > 30) bad('Téléphone trop long.');
+  await setDoc(doc(db, 'avent', uid()), { nom, prenom, tel, days: cleanDays(o.days), ...stamp() });
+  audit('add', 'avent', null, prenom + ' ' + nom, 'Calendrier de l’avent');
+}
+export async function setAventDay(c, day, on) {
+  if (!(Number.isInteger(day) && day >= 1 && day <= 24)) bad('Jour invalide.');
+  await updateDoc(doc(db, 'avent', c.id), { days: on ? arrayUnion(day) : arrayRemove(day) });
+  audit('day', 'avent', null, c.prenom + ' ' + c.nom, 'Calendrier de l’avent · jour ' + day + (on ? '' : ' (retiré)'));
+}
+export async function deleteAventClient(c) {
+  await deleteDoc(doc(db, 'avent', c.id));
+  audit('remove', 'avent', null, c.prenom + ' ' + c.nom, 'Calendrier de l’avent');
+}
+export async function importAvent(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 450) bad('Fichier invalide.');
+  const b = writeBatch(db);
+  list.forEach((o) => {
+    const nom = cleanStr(o.nom, 60, 'Nom'), prenom = cleanStr(o.prenom, 60, 'Prénom'), tel = String(o.tel || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    b.set(doc(db, 'avent', uid()), { nom, prenom, tel, days: cleanDays(o.days), ...stamp() });
+  });
+  await b.commit();
+  audit('add', 'avent', null, list.length + ' clients', 'Import du suivi clients');
 }
