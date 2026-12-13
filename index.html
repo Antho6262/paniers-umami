@@ -289,14 +289,6 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
   <div class="wrap"><div class="journalbox">
     <h2>Équipe</h2>
     <p>Chaque employé a son identifiant et son mot de passe. Un mot de passe donné ici est temporaire : la personne en choisit un nouveau à sa première connexion.</p>
-    <form class="addform teamform" id="dcForm" autocomplete="off">
-      <h3>Salon Discord des tickets</h3>
-      <p class="dcstate" id="dcState">Vérification…</p>
-      <div class="fields">
-        <div class="field name"><label for="dcUrl">Lien du webhook Discord</label><input id="dcUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false" autocomplete="off"></div>
-        <button class="btn primary" type="submit" id="dcBtn">Enregistrer</button>
-      </div>
-    </form>
     <form class="addform teamform" id="userForm" autocomplete="off">
       <h3>Nouveau compte</h3>
       <div class="fields">
@@ -376,9 +368,9 @@ var COMPANIES=[
    how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte, badge ou gilet présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Chaque lundi, une nouvelle semaine vide commence.'],
    example:'exemple-badge.png'},
   {id:'tickets',hash:'tickets',name:'Déclaration ticket',logo:'logo-umami.png',brand:'#e5472e',on:'#ffffff',mode:'tickets',
-   blurb:'Chaque serveur déclare les tickets ou jetons reçus (Club 77, entreprises sans contrat…) avec la capture. Le nombre est lu sur l’image et la déclaration part sur Discord.',
+   blurb:'Chaque serveur déclare les tickets ou jetons reçus (Club 77, entreprises sans contrat…) avec la capture. Le nombre est lu sur l’image.',
    rules:['100 $ par ticket ou jeton pour le serveur','Capture obligatoire','Seuls les admins voient les totaux'],
-   how:['Clique sur « Déclarer des tickets ».','Vérifie ton nom, la date et l’entreprise (Club 77 est en raccourci).','Ajoute la capture de tes tickets : clique, glisse l’image ou colle-la avec Ctrl+V.','Le nombre de tickets est lu sur la capture. Corrige-le si besoin, puis enregistre.','La déclaration part sur Discord dans ton fil, avec ton nom, la date et l’entreprise.','Les totaux sont visibles uniquement par les admins. Chaque lundi, une nouvelle semaine vide commence.']}
+   how:['Clique sur « Déclarer des tickets ».','Vérifie ton nom, la date et l’entreprise (Club 77 est en raccourci).','Ajoute la capture de tes tickets : clique, glisse l’image ou colle-la avec Ctrl+V.','Le nombre de tickets est lu sur la capture. Corrige-le si besoin, puis enregistre.','Les totaux sont visibles uniquement par les admins. Chaque lundi, une nouvelle semaine vide commence.']}
 ];
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
@@ -910,11 +902,7 @@ function renderForm(){
       function save(note){return tAdd(nm,co,n,dfr,pay).then(function(ok){if(ok===false){syncFn();return;}
         toast(note+(state.admin?' '+nm+' est à '+(prev+n)+' ticket'+(prev+n>1?'s':'')+' = '+money((prev+n)*PAY)+' cette semaine.':''));
         var keep=S.name;state.form={name:keep};renderForm();var x=$('#f-company');if(x)x.focus();});}
-      return fb.getDiscord().then(function(u){
-        if(!u)return save('Déclaration enregistrée (salon Discord non configuré : rien n’a été envoyé).');
-        return fb.sendTickets({name:nm,date:dfr,company:co,companyId:'tickets',file:file}).then(function(res){
-          return save(res&&res.thread==='none'?'Déclaration envoyée sur Discord (fil par serveur : le salon doit être de type Forum).':'Déclaration envoyée sur Discord et enregistrée.');});
-      }).catch(function(err){console.error(err);toast(fb.friendly(err),true);syncFn();});};
+      return save('Déclaration enregistrée.');};
     return finish(syT,onSubmitT);
   }
   /* DOT */
@@ -1079,13 +1067,8 @@ function renderRoleChips(){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
-function loadDiscordBox(){
-  var st=$('#dcState');if(!st||!fb)return;
-  fb.getDiscord().then(function(u){state.dcReady=!!u;st.textContent=u?'Salon Discord configuré ✓. Colle un nouveau lien pour le changer.':'Aucun salon configuré. Dans Discord, crée un salon de type Forum (un fil est créé par serveur), puis Paramètres du salon > Intégrations > Webhooks > Nouveau webhook > Copier l’URL.';st.className='dcstate'+(u?' ok':'');});
-}
 function renderTeam(){
   if(state.tab!=='equipe')return;
-  if(!state.dcLoaded){state.dcLoaded=true;loadDiscordBox();}
   renderRoleChips();
   var host=$('#userTable');host.textContent='';
   if(!state.users.length){host.append(empty('Aucun compte','Crée le premier compte ci-dessus.'));return;}
@@ -1111,10 +1094,6 @@ function renderTeam(){
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
 }
-$('#dcForm').addEventListener('submit',function(e){
-  e.preventDefault();var inp=$('#dcUrl'),b=$('#dcBtn');if(!clean(inp.value))return;
-  b.disabled=true;run(function(){return fb.setDiscord(inp.value);}).then(function(ok){b.disabled=false;if(ok){toast('Salon Discord enregistré.');inp.value='';state.dcLoaded=false;renderTeam();}});
-});
 $('#userForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#uBtn');b.disabled=true;
   run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
