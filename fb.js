@@ -196,10 +196,10 @@ export async function sendTickets(o) {
 
 /* ---------- Lecture en direct ---------- */
 export function watchWeek(key, cb, onErr) {
-  const res = { marlowe: [], lsevent: [], dot: [], tickets: [] }, got = {};
-  const stops = ['marlowe', 'lsevent', 'dot', 'tickets'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
+  const res = { marlowe: [], lsevent: [], dot: [], tickets: [], hours: [] }, got = {};
+  const stops = ['marlowe', 'lsevent', 'dot', 'tickets', 'hours'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
     res[c] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot, tickets: res.tickets }, Object.assign({}, got));
+    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot, tickets: res.tickets, hours: res.hours }, Object.assign({}, got));
   }, onErr));
   return () => stops.forEach((s) => s());
 }
@@ -321,6 +321,19 @@ export async function addTickets(week, o) {
   Object.assign(d, await shotFields(o.shot));
   await setDoc(rowDoc('tickets', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
   audit('add', 'tickets', week, d.name, d.count + ' ticket' + (d.count > 1 ? 's' : '') + ' · ' + d.company);
+}
+
+export async function addHours(week, o) {
+  const d = { name: cleanStr(o.name, 60, 'Prénom / Nom'), event: cleanStr(o.event, 80, 'Nom de l’évènement') };
+  if (typeof o.date !== 'string' || !/^\d{2}\/\d{2}\/\d{4}$/.test(o.date)) bad('Date invalide.');
+  const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!hm.test(o.start) || !hm.test(o.end)) bad('Heures invalides.');
+  const m = (t) => parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3), 10);
+  let mins = m(o.end) - m(o.start); if (mins <= 0) mins += 1440;
+  if (mins < 1 || mins > 1440) bad('Durée invalide.');
+  Object.assign(d, { date: o.date, start: o.start, end: o.end, minutes: mins });
+  await setDoc(rowDoc('hours', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
+  audit('add', 'hours', week, d.name, d.event + ' · ' + o.start + '-' + o.end);
 }
 
 /* ---------- Comptes (administrateurs) ---------- */

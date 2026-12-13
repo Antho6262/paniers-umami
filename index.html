@@ -343,7 +343,7 @@ try{ocr=await import('./ocr.js');}catch(e){console.error(e);}
 'use strict';
 
 /* ---------- Données de référence ---------- */
-var PRICE=200, PER_TOKEN=5, PER_DAY=5, PAY=100;
+var PRICE=200, PER_TOKEN=5, PER_DAY=5, PAY=100, HOURLY=2000;
 var DAYS=[['lun','Lun'],['mar','Mar'],['mer','Mer'],['jeu','Jeu'],['ven','Ven'],['sam','Sam'],['dim','Dim']];
 var DOT_MENUS=[
   {id:'bateau-aloe',label:'Menu Bateau de Sushis',sub:'Aloe Vera',price:200},
@@ -373,11 +373,15 @@ var COMPANIES=[
    blurb:'Chaque serveur déclare les tickets ou jetons reçus (Club 77, entreprises sans contrat…) avec la capture. Le nombre est lu sur l’image.',
    rules:['100 $ par ticket ou jeton pour le serveur','Capture obligatoire','Seuls les admins voient les totaux'],
    how:['Clique sur « Déclarer des tickets ».','Vérifie ton nom, la date et l’entreprise (Club 77 est en raccourci).','Ajoute la capture de tes tickets : clique, glisse l’image ou colle-la avec Ctrl+V.','Le nombre de tickets est lu sur la capture. Corrige-le si besoin, puis enregistre.','Les totaux sont visibles uniquement par les admins. Chaque lundi, une nouvelle semaine vide commence.']}
+  ,{id:'hours',hash:'hours',name:'Heures de service',logo:'logo-umami.png',brand:'#dcae52',on:'#1a1208',mode:'hours',
+   blurb:'Évènements extérieurs. Note tes heures de début et de fin de service quand ta présence en tant que Serveur est requise.',
+   rules:['Format : de xxhxx à xxhxx','2 000 $ de l’heure pour le serveur','Seuls les admins voient les montants'],
+   how:['Clique sur « Déclarer mes heures ».','Écris le nom de l’évènement, ton prénom et nom, et la date.','Indique l’heure de début et l’heure de fin de ton service.','Les heures s’écrivent au format « de 20h00 à 23h30 ». Le montant se calcule tout seul : 2 000 $ de l’heure.','Si le service finit après minuit, la durée est calculée correctement.','Chaque lundi, une nouvelle semaine vide commence.']}
 ];
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
 /* ---------- État ---------- */
-var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false},
+var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
 
@@ -431,7 +435,7 @@ function setGate(kind){
   var focus={login:'#lUser',changepw:'#pCur',setup:'#sCode'}[kind];
   if(focus)setTimeout(function(){var f=$(focus);if(f)f.focus();},0);
 }
-function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false};}
+function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
   resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];
@@ -486,7 +490,7 @@ function viewRows(cid){
   var rows;
   if(cid==='lsevent')rows=lsRows();
   else if(cid==='marlowe')rows=state.rows.marlowe.slice().sort(function(a,b){return norm(a.name)<norm(b.name)?-1:norm(a.name)>norm(b.name)?1:(a.createdAt||0)-(b.createdAt||0);});
-  else rows=(cid==='tickets'?ticketRows():state.rows.dot).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  else rows=(cid==='tickets'?ticketRows():cid==='hours'?state.rows.hours:state.rows.dot).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
   return rows;
 }
 function totals(cid){
@@ -495,9 +499,10 @@ function totals(cid){
     if(cid==='marlowe'){var m=(r.tokens||0)*PER_TOKEN;t.menus+=m;t.total+=m*PRICE;if(r.menu==='sushis')t.sushis+=m;if(r.menu==='karaage')t.karaage+=m;}
     else if(cid==='lsevent'){var n=dayCount(r)*PER_DAY;t.menus+=n;t.total+=n*PRICE;if(dayCount(r)>0&&r.menu==='bateau')t.sushis+=n;if(dayCount(r)>0&&r.menu==='poulet')t.karaage+=n;}
     else if(cid==='tickets'){var q=r.count||0;t.menus+=q;t.total+=q*PAY;}
+    else if(cid==='hours'){t.menus+=r.minutes||0;t.total+=hPay(r);}
     else{t.menus+=1;t.total+=(+r.amount||0);if(r.badge)t.badges++;}
   });
-  if(cid==='tickets'){var sv={};rows.forEach(function(r){sv[norm(clean(r.name))]=1;});t.people=Object.keys(sv).length;}
+  if(cid==='tickets'||cid==='hours'){var sv={};rows.forEach(function(r){sv[norm(clean(r.name))]=1;});t.people=Object.keys(sv).length;}
   return t;
 }
 
@@ -513,6 +518,11 @@ function lDel(r){return run(function(){return fb.removeStaff(weekKey(),r);});}
 function dAdd(name,menuId,label,amount){return run(function(){return fb.addDot(weekKey(),{name:name,menuId:menuId,label:label,amount:amount});});}
 function dDel(r){return run(function(){return fb.deleteRow('dot',weekKey(),r);});}
 function tAdd(name,company,count,date,shot){return run(function(){return fb.addTickets(weekKey(),{name:name,company:company,count:count,date:date,shot:shot});});}
+function hPay(r){return Math.round((r.minutes||0)*HOURLY/60);}
+function hDur(m){return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');}
+function hT(t){return String(t||'').replace(':','h');}
+function hAdd(o){return run(function(){return fb.addHours(weekKey(),o);});}
+function hDel(r){return run(function(){return fb.deleteRow('hours',weekKey(),r);});}
 function tDel(r){return run(function(){return fb.deleteRow('tickets',weekKey(),r);});}
 function serverSum(name){var k=norm(clean(name)),n=0;ticketRows().forEach(function(r){if(norm(clean(r.name))===k)n+=r.count||0;});return n;}
 function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Post OP','SAMP','Cayo Beach'],seen={},out=[];function key(x){return norm(clean(x)).replace(/\s+/g,'');}
@@ -521,7 +531,7 @@ function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Po
 
 /* ---------- Rendu : en-tête, onglets, semaine ---------- */
 function renderTop(){
-  var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets')tot+=totals(c.id).total;});
+  var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets'&&c.mode!=='hours')tot+=totals(c.id).total;});
   var w=isoWeek(state.monday);
   $('#wtLabel').textContent='Total semaine '+w.week;
   $('#wtValue').textContent=money(tot);
@@ -533,7 +543,7 @@ function renderTabs(){
     var on=state.tab===c.hash;
     box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':on?'true':'false',style:'--brand:'+c.brand,dataset:{fk:'tab-'+c.id},onclick:function(){go(c.hash);}},
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
-      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
+      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
   });
   var an=$('#adminNav');an.textContent='';
   if(state.admin){
@@ -798,10 +808,10 @@ function renderTools(){
   var c=cur(),box=$('#pTools');box.textContent='';
   var inp=h('input',{type:'search',id:'q',placeholder:'Rechercher un employé','aria-label':'Rechercher un employé',value:state.q,oninput:function(e){state.q=e.target.value;renderTable();}});
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
-  if(c.mode!=='tickets'||state.admin)box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
-  if(state.admin&&c.mode!=='tickets')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
+  if(c.mode!=='hours'&&(c.mode!=='tickets'||state.admin))box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
+  if(state.admin&&c.mode!=='tickets'&&c.mode!=='hours')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
   box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
-    c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclarer des tickets':'Ajouter un employé'));
+    c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclarer des tickets':c.mode==='hours'?'Déclarer mes heures':'Ajouter un employé'));
 }
 function renderData(){
   if(state.status!=='ready')return;
@@ -815,6 +825,7 @@ function renderTiles(){
   if(c.mode==='jetons')box.append(tile('Employés',String(t.people),'cette semaine'),tile('Menus',nf.format(t.menus),nf.format(t.sushis)+' Sushis · '+nf.format(t.karaage)+' Karaage'),tile('Total menus donnés',money(t.total),'1 jeton = 1 000 $',true));
   else if(c.mode==='jours')box.append(tile('Employés',String(t.people),'dans la liste'),tile('Menus récupérés',nf.format(t.menus),nf.format(t.sushis)+' Bateau · '+nf.format(t.karaage)+' Poulet'),tile('Total de la semaine',money(t.total),'200 $ le menu',true));
   else if(c.mode==='tickets'){if(state.admin)box.append(tile('Serveurs',String(t.people),'cette semaine'),tile('Tickets reçus',nf.format(t.menus),'tickets et jetons'),tile('Gains des serveurs',money(t.total),'100 $ par ticket',true));}
+  else if(c.mode==='hours'){if(state.admin)box.append(tile('Serveurs',String(t.people),'cette semaine'),tile('Heures déclarées',hDur(t.menus),'au total'),tile('À payer aux serveurs',money(t.total),'2 000 $ de l’heure',true));}
   else box.append(tile('Passages',String(t.people),'cette semaine'),tile('Badges vérifiés',t.badges+' / '+t.people,t.people===t.badges?'tout est contrôlé':'à vérifier'),tile('Total de la semaine',money(t.total),'',true));
 }
 
@@ -836,7 +847,7 @@ function lsDupHandle(info){
   return lDay(r,d[0]).then(function(ok){if(ok!==false)toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') vient d’être cochée.');});
 }
 function dupNoteText(cid,name){
-  if(cid==='tickets')return '';
+  if(cid==='tickets'||cid==='hours')return '';
   if(cid==='lsevent'){var i=lsDupInfo(name);if(!i)return '';
     if(!i.day)return '⚠ « '+i.row.name+' » est déjà enregistré dans la liste.';
     return i.ticked?'⚠ « '+i.row.name+' » est déjà enregistré. La case d’aujourd’hui ('+i.day[1]+') est déjà cochée : il a déjà récupéré ses menus.'
@@ -853,11 +864,12 @@ function renderForm(){
   f.hidden=!state.adding;f.textContent='';
   if(!state.adding)return;
   var S=state.form;
-  if(c.mode==='tickets'&&S.name===undefined&&state.me)S.name=state.me.displayName;
+  if((c.mode==='tickets'||c.mode==='hours')&&S.name===undefined&&state.me)S.name=state.me.displayName;
   var nameInp=h('input',{type:'text',id:'f-name',maxlength:'60',placeholder:'Nom Prénom',required:true,value:S.name||'',oninput:function(e){S.name=e.target.value;sync();}});
   var warn=h('div',{class:'dupnote',role:'status',hidden:true});
   var nameField=h('div',{class:'field name'},h('label',{for:'f-name',text:'Nom / Prénom'}),nameInp,warn);
   if(c.mode==='tickets')nameField.querySelector('label').textContent='Serveur (prénom nom)';
+  if(c.mode==='hours')nameField.querySelector('label').textContent='Prénom / Nom';
   var sum=h('span',{class:'sum'}),hint=h('span',{class:'hint'}),submit=h('button',{class:'btn primary',type:'submit',text:'Enregistrer'});
   var extra=[],syncFn=function(){};
   function sync(){syncFn();}
@@ -889,6 +901,20 @@ function renderForm(){
     var onSubmit2=function(){var di=lsDupInfo(S.name);if(di){return lsDupHandle(di).then(function(){state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});}
       return lAdd(clean(S.name),S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Employé ajouté à la liste.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
     return finish(sy2,onSubmit2);
+  }
+  if(c.mode==='hours'){
+    var todayH=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});S.date=S.date||todayH;S.event=S.event||'';S.start=S.start||'';S.end=S.end||'';
+    function mins(){if(!S.start||!S.end)return 0;var a=S.start.split(':'),b=S.end.split(':'),m=(+b[0]*60+ +b[1])-(+a[0]*60+ +a[1]);if(m<=0)m+=1440;return m;}
+    extra=[h('div',{class:'field wide'},h('label',{for:'f-event',text:'Nom de l’évènement'}),h('input',{type:'text',id:'f-event',maxlength:'80',placeholder:'Ex. Mariage, soirée privée…',value:S.event,oninput:function(e){S.event=e.target.value;sync();}})),
+      h('div',{class:'field'},h('label',{for:'f-date',text:'Date'}),h('input',{type:'date',id:'f-date',value:S.date,oninput:function(e){S.date=e.target.value;sync();}})),
+      h('div',{class:'field'},h('label',{for:'f-start',text:'Début de service'}),h('input',{type:'time',id:'f-start',value:S.start,oninput:function(e){S.start=e.target.value;sync();}})),
+      h('div',{class:'field'},h('label',{for:'f-end',text:'Fin de service'}),h('input',{type:'time',id:'f-end',value:S.end,oninput:function(e){S.end=e.target.value;sync();}}))];
+    valid=function(){return clean(S.name)&&clean(S.event)&&S.date&&mins()>0;};
+    var syH=function(){var m=mins();sum.textContent=m?'de '+hT(S.start)+' à '+hT(S.end)+' = '+hDur(m)+(state.admin?' · '+money(Math.round(m*HOURLY/60)):''):'';hint.textContent=valid()?'':'Indique l’évènement, le nom, la date et les heures.';};
+    var onSubmitH=function(){var p=S.date.split('-');
+      return hAdd({name:clean(S.name),event:clean(S.event),date:p[2]+'/'+p[1]+'/'+p[0],start:S.start,end:S.end}).then(function(ok){if(ok===false){syncFn();return;}
+        toast('Heures enregistrées.');var keep=S.name;state.form={name:keep};renderForm();var x=$('#f-event');if(x)x.focus();});};
+    return finish(syH,onSubmitH);
   }
   if(c.mode==='tickets'){
     S.count=S.count||1;S.company=S.company||'';
@@ -934,7 +960,7 @@ function renderForm(){
   function finish(sy,onSubmit){
     syncFn=function(){sy();var t=dupNoteText(c.id,S.name);warn.textContent=t;warn.hidden=!t;submit.disabled=!valid();};
     f.onsubmit=function(e){e.preventDefault();if(!valid())return;submit.disabled=true;onSubmit();};
-    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclaration de tickets':'Nouvel employé'}),
+    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclaration de tickets':c.mode==='hours'?'Déclaration d’heures':'Nouvel employé'}),
       h('div',{class:'fields'},nameField),h('div',{class:'fields'},extra),
       h('div',{class:'formfoot'},submit,h('button',{class:'btn ghost',type:'button',text:'Fermer',onclick:function(){state.adding=false;renderForm();}}),sum,hint));
     sync();
@@ -965,12 +991,13 @@ function renderTable(){
   if(!all.length){
     host.append(c.mode==='jetons'?empty('Aucune ligne cette semaine','Ajoute le premier employé avec ses jetons.'):
       c.mode==='jours'?empty('Aucun employé dans la liste','Ajoute les employés une seule fois : la liste se retrouve chaque semaine, seuls les jours se recochent.'):
+      c.mode==='hours'?empty('Aucune heure déclarée cette semaine','Chaque service déclaré apparaît ici.'):
       c.mode==='tickets'?empty('Aucune déclaration cette semaine','Chaque déclaration de tickets apparaît ici.'):
       empty('Aucun passage cette semaine','Chaque passage au comptoir apparaît ici.'));
     return;
   }
   if(!rows.length){host.append(empty('Aucun résultat','Aucun employé ne correspond à cette recherche.'));return;}
-  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):c.mode==='tickets'?ticketsTable(rows):dotTable(rows));
+  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):c.mode==='tickets'?ticketsTable(rows):c.mode==='hours'?hoursTable(rows):dotTable(rows));
   if(fk){var n=host.querySelector('[data-fk="'+fk+'"]');if(n)n.focus();}
 }
 
@@ -1033,6 +1060,23 @@ function ticketsTable(rows){
   var heads=[th('Date'),th('Serveur'),th('Entreprise'),th('Capture'),th('Tickets')];
   if(adm)heads.push(th('Gain'),th('Total du serveur'));heads.push(th(''));
   parts.push(h('h3',{class:'subh',text:'Déclarations de la semaine'}),h('table',{class:'grid'},h('thead',{},h('tr',{},heads)),h('tbody',{},body)));
+  return h('div',{},parts);
+}
+function hoursTable(rows){
+  var adm=state.admin,all=viewRows('hours'),per={},order=[],parts=[],t=totals('hours');
+  all.forEach(function(r){var k=norm(clean(r.name));if(!per[k]){per[k]={name:r.name,m:0};order.push(k);}per[k].m+=r.minutes||0;});
+  order.sort(function(a,b){return per[b].m-per[a].m;});
+  if(adm)parts.push(h('h3',{class:'subh',text:'À payer par serveur (admins)'}),
+    h('table',{class:'grid'},h('thead',{},h('tr',{},th('Serveur'),th('Heures'),th('Total à lui verser'))),
+      h('tbody',{},order.map(function(k){return h('tr',{},h('td',{text:per[k].name}),h('td',{text:hDur(per[k].m)}),moneyCell(Math.round(per[k].m*HOURLY/60)));})),
+      h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:hDur(t.menus)}),h('td',{text:money(t.total)})))));
+  function copy(r){var txt='Nom de l’évènement : '+r.event+'\nPrénom/Nom : '+r.name+'\nDate : '+r.date+'\nHeures : de '+hT(r.start)+' à '+hT(r.end);
+    try{navigator.clipboard.writeText(txt).then(function(){toast('Message copié.');},function(){toast('Copie impossible.',true);});}catch(e){toast('Copie impossible.',true);}}
+  var body=rows.map(function(r){
+    return h('tr',{},h('td',{class:'dim',text:r.date||fmtDT(r.createdAt)}),h('td',{title:r.event,text:r.event}),h('td',{title:r.name,text:r.name}),h('td',{text:'de '+hT(r.start)+' à '+hT(r.end)}),h('td',{text:hDur(r.minutes||0)}),
+      adm?moneyCell(hPay(r)):null,h('td',{},h('button',{class:'mini',type:'button',text:'Copier',onclick:function(){copy(r);}})),h('td',{},delBtn('h-'+r.id+'-del','Supprimer',function(){hDel(r);})));});
+  var heads=[th('Date'),th('Évènement'),th('Prénom / Nom'),th('Heures'),th('Durée')];if(adm)heads.push(th('Montant'));heads.push(th(''),th(''));
+  parts.push(h('h3',{class:'subh',text:'Services de la semaine'}),h('table',{class:'grid'},h('thead',{},h('tr',{},heads)),h('tbody',{},body)));
   return h('div',{},parts);
 }
 function dotTable(rows){
