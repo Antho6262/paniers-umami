@@ -364,9 +364,9 @@ var COMPANIES=[
    how:['Ajoute chaque employé une seule fois : la liste se reporte automatiquement sur toutes les semaines.','Choisis son menu : Bateau ou Poulet.','Chaque jour où il vient, coche la case du jour (lundi à dimanche) sur sa ligne.','Un jour coché = 5 menus = 1 000 $. Le total de la semaine se calcule tout seul.','Un employé qui part se retire de la liste.']},
   {id:'dot',hash:'dot',name:'DOT',logo:'logo-dot.png',brand:'#8ea4bd',on:'#0d1520',mode:'badge',
    blurb:'Passage au comptoir. L’employé montre sa carte ou son badge, choisit son menu, on note son nom et on coche le menu.',
-   rules:['Carte, badge ou gilet à vérifier','Aloe Vera : 200 $','Coco Chew : 215 $ (Bateau) · 230 $ (Poulet)','Autre menu : saisie à la main'],
+   rules:['Carte, badge ou gilet à vérifier','Maximum 10 menus par jour et par personne','Aloe Vera : 200 $','Coco Chew : 215 $ (Bateau) · 230 $ (Poulet)','Autre menu : saisie à la main'],
    video:'tuto-dot.mp4',
-   how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte, badge ou gilet présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Chaque lundi, une nouvelle semaine vide commence.'],
+   how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte, badge ou gilet présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Maximum 10 menus par jour et par personne : au-delà, l’enregistrement est bloqué.','Chaque lundi, une nouvelle semaine vide commence.'],
    example:'exemple-badge.png'},
   {id:'tickets',hash:'tickets',name:'Déclaration ticket',logo:'logo-umami.png',brand:'#e5472e',on:'#ffffff',mode:'tickets',
    video:'tuto-tickets.mp4',
@@ -846,6 +846,9 @@ function lsDupHandle(info){
   if(info.ticked){toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') est déjà cochée, il a déjà récupéré ses menus.',true);return Promise.resolve();}
   return lDay(r,d[0]).then(function(ok){if(ok!==false)toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') vient d’être cochée.');});
 }
+var DOT_MAX=10;
+function parisDay(ts){return new Date(ts||Date.now()).toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});}
+function dotToday(name){var k=norm(clean(name)),d=parisDay(),n=0;if(!k)return 0;state.rows.dot.forEach(function(r){if(norm(clean(r.name))===k&&parisDay(r.createdAt)===d)n++;});return n;}
 function dupNoteText(cid,name){
   if(cid==='tickets'||cid==='hours')return '';
   if(cid==='lsevent'){var i=lsDupInfo(name);if(!i)return '';
@@ -854,7 +857,9 @@ function dupNoteText(cid,name){
       :'⚠ « '+i.row.name+' » est déjà enregistré. En validant, la case d’aujourd’hui ('+i.day[1]+') sera cochée.';}
   var rs=sameRows(cid,name);if(!rs.length)return '';
   if(cid==='marlowe'){var tk=0;rs.forEach(function(r){tk+=r.tokens||0;});return '⚠ « '+rs[0].name+' » est déjà dans la liste cette semaine ('+tk+' jeton'+(tk>1?'s':'')+'). Pour changer ses jetons, modifie sa ligne dans le tableau.';}
-  return '⚠ « '+rs[0].name+' » est déjà passé '+rs.length+' fois cette semaine.';
+  var td=dotToday(name);
+  if(td>=DOT_MAX)return '⛔ « '+rs[0].name+' » a déjà pris '+td+' menus aujourd’hui : le maximum est de '+DOT_MAX+' par jour et par personne.';
+  return '⚠ « '+rs[0].name+' » est déjà passé '+rs.length+' fois cette semaine ('+td+' menu'+(td>1?'s':'')+' aujourd’hui sur '+DOT_MAX+').';
 }
 function renderForm(){
   var c=cur(),f=$('#pForm');
@@ -950,8 +955,8 @@ function renderForm(){
   var menuBox=chips(opts,'menuId',function(){other.hidden=S.menuId!=='autre';});
   extra=[badge,h('div',{class:'field'},h('span',{class:'lab',text:'Menu choisi'}),menuBox),other];
   var priceOf=function(){var m=DOT_MENUS.filter(function(x){return x.id===S.menuId;})[0];return m?m.price:(S.menuId==='autre'?Math.max(0,Math.round(+S.amount||0)):0);};
-  valid=function(){return S.badge&&clean(S.name)&&S.menuId&&(S.menuId!=='autre'||(clean(S.label)&&priceOf()>0));};
-  var sy3=function(){sum.textContent=S.menuId?money(priceOf()):'';hint.textContent=valid()?'':!S.badge?'Coche la carte ou le badge pour enregistrer.':'Indique le nom et choisis un menu.';};
+  valid=function(){return S.badge&&clean(S.name)&&dotToday(S.name)<DOT_MAX&&S.menuId&&(S.menuId!=='autre'||(clean(S.label)&&priceOf()>0));};
+  var sy3=function(){sum.textContent=S.menuId?money(priceOf()):'';hint.textContent=valid()?'':dotToday(S.name)>=DOT_MAX?'Maximum de '+DOT_MAX+' menus par jour atteint.':!S.badge?'Coche la carte ou le badge pour enregistrer.':'Indique le nom et choisis un menu.';};
   var onSubmit3=function(){var m=DOT_MENUS.filter(function(x){return x.id===S.menuId;})[0];
     var label=m?m.label+' / '+m.sub:clean(S.label);
     var dup=sameRows('dot',S.name).length;return dAdd(clean(S.name),S.menuId,label,priceOf()).then(function(ok){if(ok===false){syncFn();return;}toast(dup?'Passage enregistré. Attention : déjà passé '+dup+' fois cette semaine.':'Passage enregistré.',dup>0);state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
