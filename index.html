@@ -102,6 +102,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
       <div class="avatar" id="avatar" aria-hidden="true">·</div>
       <span id="whoName">Connecté</span>
       <span class="role" id="whoRole">Équipe</span>
+      <span id="adminNav" class="adminnav"></span>
       <button class="iconbtn" id="lockBtn" type="button" title="Se déconnecter">Déconnexion</button>
     </div>
   </div>
@@ -119,7 +120,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 .tab[aria-selected="true"]{background:var(--panel-2);color:var(--paper)}
 .tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--brand,var(--red));border-radius:3px 3px 0 0}
 .tab:hover{color:var(--paper)}
-.tab.journal{flex:0 0 auto}
+.adminnav{display:inline-flex;gap:4px}.adminnav .iconbtn[aria-current=page]{color:var(--gold);background:var(--panel-2)}
 .tab.journal .mono{background:#3a1f1a;color:var(--gold)}
 </style>
 <div class="wrap">
@@ -533,11 +534,10 @@ function renderTabs(){
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
       h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
   });
+  var an=$('#adminNav');an.textContent='';
   if(state.admin){
-    [['equipe','EQ','Équipe','Comptes'],['journal','LOG','Journal','Activité']].forEach(function(x){
-      var on2=state.tab===x[0];
-      box.append(h('button',{class:'tab journal',role:'tab',type:'button','aria-selected':on2?'true':'false',style:'--brand:#dcae52',dataset:{fk:'tab-'+x[0]},onclick:function(){go(x[0]);}},
-        h('div',{class:'mono','aria-hidden':'true',text:x[1]}),h('div',{},h('b',{text:x[2]}),h('small',{text:x[3]}))));
+    [['equipe','Équipe'],['journal','Journal']].forEach(function(x){
+      an.append(h('button',{class:'iconbtn',type:'button',dataset:{fk:'nav-'+x[0]},'aria-current':state.tab===x[0]?'page':null,onclick:function(){go(x[0]);}},x[1]));
     });
   }
 }
