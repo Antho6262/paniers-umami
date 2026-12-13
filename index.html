@@ -896,7 +896,6 @@ function renderForm(){
     var dateInp=h('input',{type:'date',id:'f-date',value:S.date,max:today,oninput:function(e){S.date=e.target.value;sync();}});
     var coInp=h('input',{type:'text',id:'f-company',maxlength:'60',placeholder:'Nom de l’entreprise',list:'coList',autocomplete:'off',value:S.company,oninput:function(e){S.company=e.target.value;sync();}});
     var known=knownCompanies();
-    if(known.indexOf('Marlowe Vineyard')<0)known.splice(1,0,'Marlowe Vineyard');
     var quick=h('div',{class:'chips qc'},known.slice(0,6).map(function(n){return h('button',{type:'button',class:'chip',onclick:function(){S.company=n;coInp.value=n;sync();}},n);}));
     var cOut=h('b',{text:String(S.count)});
     var cStep=h('div',{class:'stepper'},h('button',{type:'button','aria-label':'Moins',text:'−',onclick:function(){S.count=Math.max(1,S.count-1);cOut.textContent=S.count;sync();}}),cOut,h('button',{type:'button','aria-label':'Plus',text:'+',onclick:function(){S.count=Math.min(999,S.count+1);cOut.textContent=S.count;sync();}}));
