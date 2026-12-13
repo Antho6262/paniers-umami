@@ -320,6 +320,12 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 .avt th.today,.avt td.today{background:rgba(220,174,82,.10)}
 .avt th.today{color:var(--gold)}
 </style>
+<section id="vendorHome" hidden>
+  <div class="wrap"><div class="journalbox">
+    <h2>Espace vendeur</h2>
+    <p>Ton compte est bien créé. Ton espace vendeur arrive bientôt sur le site.</p>
+  </div></div>
+</section>
 <section id="advent" class="company" hidden>
   <div class="band"><div class="wrap" id="avBandIn"></div></div>
   <div class="wrap">
@@ -462,7 +468,7 @@ var COMPANIES=[
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
 /* ---------- État ---------- */
-var state={status:'loading',tab:'marlowe',avent:[],monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
+var state={status:'loading',tab:'marlowe',avent:[],vendor:false,monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
 
@@ -625,6 +631,7 @@ function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Po
 
 /* ---------- Rendu : en-tête, onglets, semaine ---------- */
 function renderTop(){
+  $('.weektotal').hidden=!!state.vendor;
   var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets'&&c.mode!=='hours'&&c.mode!=='resa')tot+=totals(c.id).total;});
   var w=isoWeek(state.monday);
   $('#wtLabel').textContent='Total semaine '+w.week;
@@ -633,7 +640,7 @@ function renderTop(){
 function renderTabs(){
   var box=$('#tabs'),a0=document.activeElement,fk0=a0&&a0.dataset?a0.dataset.fk:null;box.textContent='';
   setTimeout(function(){if(fk0){var n=box.querySelector('[data-fk="'+fk0+'"]');if(n&&document.activeElement!==n&&(!document.activeElement||document.activeElement===document.body))n.focus();}},0);
-  COMPANIES.forEach(function(c){
+  if(!state.vendor)COMPANIES.forEach(function(c){
     var on=state.tab===c.hash;
     box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':on?'true':'false',style:'--brand:'+c.brand,dataset:{fk:'tab-'+c.id},onclick:function(){go(c.hash);}},
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
@@ -664,7 +671,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-  var ok=hash==='avent'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
+    var ok=hash==='avent'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -673,6 +680,8 @@ function setTab(hash){
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
   var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent';
+  var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#tabs').hidden=isV;
+  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#weekbar').hidden=true;return;}
   $('#panel').hidden=isJ||isT||isA;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#weekbar').hidden=isJ||isT||isA;
   if(isA){renderAdvent();return;}
   if(isJ){loadAudit();return;}
@@ -1374,12 +1383,12 @@ function renderAventData(){if(state.tab==='avent'&&AV.sub==='clients')advTable()
 function loadUsers(){renderTeam();}
 function activeAdmins(){return state.users.filter(function(u){return u.role==='admin'&&u.active;}).length;}
 function uput(u,patch,msg){
-  if(u.role==='admin'&&u.active&&activeAdmins()<=1&&(patch.active===false||patch.role==='staff')){toast('Il doit rester au moins un administrateur actif.',true);return;}
+  if(u.role==='admin'&&u.active&&activeAdmins()<=1&&(patch.active===false||(patch.role&&patch.role!=='admin'))){toast('Il doit rester au moins un administrateur actif.',true);return;}
   run(function(){return fb.updateUser(u,patch);}).then(function(ok){if(ok){toast(msg);state.resetFor=null;renderTeam();}});
 }
 function renderRoleChips(){
   var box=$('#uRole');box.textContent='';
-  [['staff','Équipe'],['admin','Administrateur']].forEach(function(r){
+  [['staff','Équipe'],['vendeur','Vendeur'],['admin','Administrateur']].forEach(function(r){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
@@ -1406,11 +1415,11 @@ function renderTeam(){
     }else{
       acts=h('div',{class:'actions'},
         h('button',{class:'mini',type:'button',text:'Mot de passe',onclick:function(){state.resetFor=u.id;renderTeam();}}),
-        h('button',{class:'mini',type:'button',disabled:self?true:null,text:u.role==='admin'?'Passer en équipe':'Passer admin',onclick:function(){uput(u,{role:u.role==='admin'?'staff':'admin'},'Rôle modifié.');}}),
+        h('select',{class:'mini',disabled:self?true:null,'aria-label':'Rôle de '+u.displayName,onchange:function(e){uput(u,{role:e.target.value},'Rôle modifié.');}},[['staff','Équipe'],['vendeur','Vendeur'],['admin','Admin']].map(function(r){return h('option',{value:r[0],selected:u.role===r[0]?true:null,text:r[1]});})),
         h('button',{class:'mini warn',type:'button',disabled:self?true:null,text:u.active?'Désactiver':'Réactiver',onclick:function(){uput(u,{active:!u.active},u.active?'Compte désactivé.':'Compte réactivé.');}}));
     }
     return h('tr',{},h('td',{title:u.displayName,text:u.displayName+(self?' (toi)':'')}),h('td',{class:'dim',text:u.username}),h('td',{class:'dim',text:u.idu||'—'}),
-      h('td',{text:u.role==='admin'?'Admin':'Équipe'}),
+      h('td',{text:u.role==='admin'?'Admin':u.role==='vendeur'?'Vendeur':'Équipe'}),
       h('td',{class:u.active?'ok':'dim',text:(u.active?'Actif':'Désactivé')+(u.mustChange?' · mot de passe à changer':'')}),h('td',{},acts));
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
@@ -1441,20 +1450,20 @@ window.addEventListener('hashchange',function(){var hs=location.hash.replace('#'
 (function(){var old=go;go=function(hash){if(hash===state.tab)return;old(hash);};})();
 
 function enter(u){
-  state.me=u;state.admin=u.role==='admin';
-  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#whoRole').textContent=state.admin?'Admin':'Équipe';
+  state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur';
+  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#whoRole').textContent=state.admin?'Admin':state.vendor?'Vendeur':'Équipe';
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=(hs==='avent'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?'vendeur':(hs==='avent'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
-  unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
-  unsubs.push(fb.watchRoster(function(list){state.roster=list;state.rosterLoaded=true;renderData();},onWatchErr));
+  if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
+  if(!state.vendor)unsubs.push(fb.watchRoster(function(list){state.roster=list;state.rosterLoaded=true;renderData();},onWatchErr));
   if(state.admin){
     unsubs.push(fb.watchAudit(function(list){state.journal=list;if(state.tab==='journal')renderJournal();},function(e){console.error(e);}));
     unsubs.push(fb.watchUsers(function(list){state.users=list;renderTeam();},function(e){console.error(e);}));
   }
-  subscribeWeek();armIdle();fb.logLogin();
+  if(!state.vendor)subscribeWeek();armIdle();fb.logLogin();
 }
 var started=false;
 function onUserChange(u,msg){

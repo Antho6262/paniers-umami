@@ -416,18 +416,18 @@ async function createAuthUser(email, password) {
 }
 export async function createUser(o) {
   const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché');
-  const role = o.role === 'admin' ? 'admin' : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
+  const role = o.role === 'admin' || o.role === 'vendeur' ? o.role : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
   if ((await getDoc(doc(db, 'usernames', username))).exists()) bad('Cet identifiant existe déjà.');
   const email = username + DOMAIN, id = await createAuthUser(email, authPw(pw, idu)), b = writeBatch(db);
   b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, idu, createdAt: Date.now() });
   b.set(doc(db, 'usernames', username), { email, uid: id, idu: true });
   await b.commit();
-  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : 'équipe') + ')');
+  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : role === 'vendeur' ? 'vendeur' : 'équipe') + ')');
 }
 export async function updateUser(user, patch) {
   const d = {}, ch = [];
   if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
-  if ('role' in patch) { d.role = patch.role === 'admin' ? 'admin' : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : 'équipe')); }
+  if ('role' in patch) { d.role = patch.role === 'admin' || patch.role === 'vendeur' ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : 'équipe')); }
   if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
   await updateDoc(doc(db, 'users', user.id), d);
   audit('user-edit', null, null, user.displayName, ch.join(', '));
