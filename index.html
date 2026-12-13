@@ -164,6 +164,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 .pill{font-size:12px;letter-spacing:.03em;padding:3px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand) 55%,var(--line));color:var(--paper);background:color-mix(in srgb,var(--brand) 16%,transparent)}
 .how{margin-top:18px;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--brand) 8%,var(--panel))}
 .how summary{cursor:pointer;padding:12px 16px;font:800 18px/1.1 var(--display)}
+.subh{margin:24px 0 8px;font:700 19px/1.2 var(--display)}.qc{margin-top:8px}
 .dupnote{margin-top:8px;padding:9px 12px;border-radius:10px;border:1px solid #d9a441;background:rgba(217,164,65,.12);color:#f3d28a;font-size:13.5px;line-height:1.4}
 .vid{margin-top:12px}.vidbody{padding:0 16px 16px}.vidbody video{display:block;width:100%;max-width:820px;margin:0 auto;border-radius:12px;border:1px solid var(--line);background:#000}
 .howbody{display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:0 16px 16px}
@@ -340,7 +341,7 @@ try{fb=await import('./fb.js');}catch(e){console.error(e);}
 'use strict';
 
 /* ---------- Données de référence ---------- */
-var PRICE=200, PER_TOKEN=5, PER_DAY=5;
+var PRICE=200, PER_TOKEN=5, PER_DAY=5, PAY=100;
 var DAYS=[['lun','Lun'],['mar','Mar'],['mer','Mer'],['jeu','Jeu'],['ven','Ven'],['sam','Sam'],['dim','Dim']];
 var DOT_MENUS=[
   {id:'bateau-aloe',label:'Menu Bateau de Sushis',sub:'Aloe Vera',price:200},
@@ -364,12 +365,16 @@ var COMPANIES=[
    rules:['Carte, badge ou gilet à vérifier','Aloe Vera : 200 $','Coco Chew : 215 $ (Bateau) · 230 $ (Poulet)','Autre menu : saisie à la main'],
    video:'tuto-dot.mp4',
    how:['L’employé montre sa carte de travail, son badge (exemple ci-contre) ou son gilet pare-balles CID.','Clique sur « Nouveau passage » et écris son nom.','Coche « Carte, badge ou gilet présenté » une fois la preuve vue.','Coche son menu : Bateau ou Poulet avec Aloe Vera (200 $), ou avec Coco Chew (215 $ / 230 $).','S’il prend autre chose, choisis « Autre », écris ce qu’il a pris et saisis le montant à la main.','Chaque lundi, une nouvelle semaine vide commence.'],
-   example:'exemple-badge.png'}
+   example:'exemple-badge.png'},
+  {id:'tickets',hash:'tickets',name:'Sans contrat',logo:'logo-umami.png',brand:'#e5472e',on:'#ffffff',mode:'tickets',
+   blurb:'Entreprises sans contrat qui donnent des tickets Repas Umami ou des jetons (Club 77, Globe Oil…). Chaque serveur gagne 100 $ par ticket.',
+   rules:['100 $ par ticket ou jeton pour le serveur','Le total de chaque serveur se met à jour à chaque ajout'],
+   how:['Clique sur « Ajouter des tickets » (ou « Envoyer les tickets » pour joindre la capture et la poster sur Discord).','Vérifie ton nom, écris l’entreprise (Club 77 est en raccourci) et le nombre de tickets ou de jetons.','Chaque ticket = 100 $ pour le serveur. Son total de la semaine s’affiche dans « Total par serveur » et sur chaque ligne.','Un seul fil Discord est créé par serveur : tout ce qu’il envoie s’y range.','Chaque lundi, une nouvelle semaine vide commence.']}
 ];
 var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 
 /* ---------- État ---------- */
-var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[]},loaded:{marlowe:false,lsevent:false,dot:false},
+var state={status:'loading',tab:'marlowe',monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
 
@@ -423,7 +428,7 @@ function setGate(kind){
   var focus={login:'#lUser',changepw:'#pCur',setup:'#sCode'}[kind];
   if(focus)setTimeout(function(){var f=$(focus);if(f)f.focus();},0);
 }
-function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[]};state.loaded={marlowe:false,lsevent:false,dot:false};}
+function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
   resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];
@@ -473,7 +478,7 @@ function viewRows(cid){
   var rows;
   if(cid==='lsevent')rows=lsRows();
   else if(cid==='marlowe')rows=state.rows.marlowe.slice().sort(function(a,b){return norm(a.name)<norm(b.name)?-1:norm(a.name)>norm(b.name)?1:(a.createdAt||0)-(b.createdAt||0);});
-  else rows=state.rows.dot.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  else rows=state.rows[cid==='tickets'?'tickets':'dot'].slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
   return rows;
 }
 function totals(cid){
@@ -481,8 +486,10 @@ function totals(cid){
   rows.forEach(function(r){
     if(cid==='marlowe'){var m=(r.tokens||0)*PER_TOKEN;t.menus+=m;t.total+=m*PRICE;if(r.menu==='sushis')t.sushis+=m;if(r.menu==='karaage')t.karaage+=m;}
     else if(cid==='lsevent'){var n=dayCount(r)*PER_DAY;t.menus+=n;t.total+=n*PRICE;if(dayCount(r)>0&&r.menu==='bateau')t.sushis+=n;if(dayCount(r)>0&&r.menu==='poulet')t.karaage+=n;}
+    else if(cid==='tickets'){var q=r.count||0;t.menus+=q;t.total+=q*PAY;}
     else{t.menus+=1;t.total+=(+r.amount||0);if(r.badge)t.badges++;}
   });
+  if(cid==='tickets'){var sv={};rows.forEach(function(r){sv[norm(clean(r.name))]=1;});t.people=Object.keys(sv).length;}
   return t;
 }
 
@@ -497,10 +504,14 @@ function lDay(r,dk){var days={};DAYS.forEach(function(d){days[d[0]]=!!(r.days&&r
 function lDel(r){return run(function(){return fb.removeStaff(weekKey(),r);});}
 function dAdd(name,menuId,label,amount){return run(function(){return fb.addDot(weekKey(),{name:name,menuId:menuId,label:label,amount:amount});});}
 function dDel(r){return run(function(){return fb.deleteRow('dot',weekKey(),r);});}
+function tAdd(name,company,count){return run(function(){return fb.addTickets(weekKey(),{name:name,company:company,count:count});});}
+function tDel(r){return run(function(){return fb.deleteRow('tickets',weekKey(),r);});}
+function serverSum(name){var k=norm(clean(name)),n=0;state.rows.tickets.forEach(function(r){if(norm(clean(r.name))===k)n+=r.count||0;});return n;}
+function knownCompanies(){var seen={'club 77':1},out=['Club 77'];state.rows.tickets.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);}).forEach(function(r){var k=norm(clean(r.company));if(k&&!seen[k]){seen[k]=1;out.push(clean(r.company));}});return out;}
 
 /* ---------- Rendu : en-tête, onglets, semaine ---------- */
 function renderTop(){
-  var tot=0;COMPANIES.forEach(function(c){tot+=totals(c.id).total;});
+  var tot=0;COMPANIES.forEach(function(c){if(c.mode!=='tickets')tot+=totals(c.id).total;});
   var w=isoWeek(state.monday);
   $('#wtLabel').textContent='Total semaine '+w.week;
   $('#wtValue').textContent=money(tot);
@@ -512,7 +523,7 @@ function renderTabs(){
     var on=state.tab===c.hash;
     box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':on?'true':'false',style:'--brand:'+c.brand,dataset:{fk:'tab-'+c.id},onclick:function(){go(c.hash);}},
       c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
-      h('div',{},h('b',{text:c.name}),h('small',{text:money(totals(c.id).total)}))));
+      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='tickets'?nf.format(totals(c.id).menus)+' tickets':money(totals(c.id).total)}))));
   });
   if(state.admin){
     [['equipe','EQ','Équipe','Comptes'],['journal','LOG','Journal','Activité']].forEach(function(x){
@@ -631,6 +642,13 @@ function exportReport(mode){
       tb+=row([r.name,r.menu==='bateau'?'Bateau':r.menu==='poulet'?'Poulet':'—'].concat(DAYS.map(function(d){return C(r.days&&r.days[d[0]]?'●':'');}),[R(n*PER_DAY),R(money(n*PER_DAY*PRICE))]));});
     tf=row(['Total',''].concat(DAYS.map(function(d){return C(pd[d[0]]);}),[R(nf.format(t.menus)),R(money(t.total))]),'tot');
     kpis=[['Employés servis',rows.length],['Menus',nf.format(t.menus)],['Prix du menu',money(PRICE)],['Total à régler',money(t.total)]];
+  }else if(c.id==='tickets'){
+    var per2={},ord2=[];
+    th='<tr><th>Date et heure</th><th>Serveur</th><th>Entreprise</th><th class="r">Tickets</th><th class="r">Gain</th></tr>';
+    rows.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);}).forEach(function(r){var k=norm(clean(r.name));if(!per2[k]){per2[k]={n:r.name,q:0};ord2.push(k);}per2[k].q+=r.count||0;
+      tb+=row([fmtDT(r.createdAt),r.name,r.company||'—',R(r.count||0),R(money((r.count||0)*PAY))]);});
+    ord2.sort(function(a,b){return per2[b].q-per2[a].q;}).forEach(function(k){tf+=row(['Total '+per2[k].n,'','',R(per2[k].q),R(money(per2[k].q*PAY))],'tot');});
+    kpis=[['Serveurs',t.people],['Tickets',nf.format(t.menus)],['Total des gains',money(t.total)]];
   }else{
     th='<tr><th>Date et heure</th><th>Employé</th><th>Badge</th><th>Menu</th><th class="r">Montant</th></tr>';
     rows.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);}).forEach(function(r){
@@ -715,7 +733,11 @@ function openTickets(){
   var file=null,today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});
   var inName=h('input',{type:'text',id:'tkName',maxlength:'60',value:state.me?state.me.displayName:'',placeholder:'Prénom Nom'});
   var inDate=h('input',{type:'date',id:'tkDate',value:today});
-  var sel=h('select',{id:'tkCo'},COMPANIES.map(function(x){return h('option',{value:x.id,text:x.name,selected:x.id===c.id?true:null});}));
+  var sel=h('select',{id:'tkCo'},COMPANIES.map(function(x){return h('option',{value:x.id,text:x.mode==='tickets'?'Autre entreprise (sans contrat)':x.name,selected:x.id===c.id?true:null});}));
+  var coTxt=h('input',{type:'text',id:'tkCoTxt',maxlength:'60',list:'coList2',autocomplete:'off',placeholder:'Ex. Club 77'});
+  var cnt=h('input',{type:'number',id:'tkCnt',min:'1',max:'999',step:'1',value:'1',inputmode:'numeric'});
+  var extraBox=h('div',{class:'row'},h('div',{class:'f'},h('label',{for:'tkCoTxt',text:'Nom de l’entreprise'}),coTxt,h('datalist',{id:'coList2'},knownCompanies().map(function(n){return h('option',{value:n});}))),h('div',{class:'f'},h('label',{for:'tkCnt',text:'Tickets ou jetons'}),cnt));
+  extraBox.hidden=sel.value!=='tickets';sel.onchange=function(){extraBox.hidden=sel.value!=='tickets';};
   var fileIn=h('input',{type:'file',accept:'image/*',hidden:true,id:'tkFile'});
   var drop=h('div',{class:'drop',tabindex:'0',role:'button','aria-label':'Choisir une image'});
   var msg=h('span',{class:'msg'}),send=h('button',{class:'btn primary',type:'submit',disabled:true,text:'Envoyer sur Discord'});
@@ -738,12 +760,17 @@ function openTickets(){
     e.preventDefault();var nm=clean(inName.value);
     if(!nm){msg.className='msg err';msg.textContent='Écris ton prénom et nom.';return;}
     if(!file||!inDate.value)return;
-    var p=inDate.value.split('-'),co=CBY[sel.value];
+    var p=inDate.value.split('-'),co=CBY[sel.value],isT=co.mode==='tickets',cname=isT?clean(coTxt.value):co.name,n=isT?parseInt(cnt.value,10):0;
+    if(isT&&(!cname||!(n>=1&&n<=999))){msg.className='msg err';msg.textContent='Indique l’entreprise et le nombre de tickets.';return;}
+    var prev=isT?serverSum(nm):0,extra=isT?'Tickets : '+n+' · Gain : '+money(n*PAY)+'\nTotal de la semaine : '+(prev+n)+' ticket'+(prev+n>1?'s':'')+' · '+money((prev+n)*PAY):'';
     send.disabled=true;msg.className='msg';msg.textContent='Envoi en cours…';
-    fb.sendTickets({name:nm,date:p[2]+'/'+p[1]+'/'+p[0],company:co.name,companyId:co.id,file:file}).then(function(){close();toast('Tickets envoyés sur Discord.');})
+    fb.sendTickets({name:nm,date:p[2]+'/'+p[1]+'/'+p[0],company:cname,companyId:co.id,file:file,extra:extra})
+      .then(function(res){return isT?tAdd(nm,cname,n).then(function(){return res;}):res;})
+      .then(function(res){close();toast(res&&res.thread==='none'?'Tickets envoyés. Pour avoir un fil par serveur, le salon Discord doit être de type Forum.':'Tickets envoyés sur Discord'+(isT?' et enregistrés : '+nm+' est à '+(prev+n)+' tickets = '+money((prev+n)*PAY)+'.':'.'));})
       .catch(function(err){console.error(err);msg.className='msg err';msg.textContent=fb.friendly(err);send.disabled=false;});}},
     h('h3',{text:'Envoyer les tickets sur Discord'}),h('p',{class:'sub',text:'La capture des tickets récupérés part dans le salon Discord avec ton nom, la date et l’entreprise.'}),
     h('div',{class:'row'},h('div',{class:'f full'},h('label',{for:'tkName',text:'Prénom Nom'}),inName),h('div',{class:'f'},h('label',{for:'tkDate',text:'Date'}),inDate),h('div',{class:'f'},h('label',{for:'tkCo',text:'Entreprise'}),sel)),
+    extraBox,
     h('div',{class:'f'},h('span',{class:'lab',text:'Image des tickets'}),drop,fileIn),
     h('div',{class:'foot'},msg,h('button',{class:'btn ghost',type:'button',text:'Annuler',onclick:close}),send));
   var ov=h('div',{id:'tk',role:'dialog','aria-modal':'true','aria-label':'Envoyer les tickets sur Discord',onclick:function(e){if(e.target===ov)close();}},form);
@@ -757,9 +784,9 @@ function renderTools(){
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
   box.append(h('button',{class:'btn ghost grow',type:'button',id:'ticketBtn',onclick:openTickets},'Envoyer les tickets'));
   box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
-  if(state.admin)box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
+  if(state.admin&&c.mode!=='tickets')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
   box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
-    c.mode==='badge'?'Nouveau passage':'Ajouter un employé'));
+    c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Ajouter des tickets':'Ajouter un employé'));
 }
 function renderData(){
   if(state.status!=='ready')return;
@@ -772,6 +799,7 @@ function renderTiles(){
   var c=cur(),t=totals(c.id),box=$('#pTiles');box.textContent='';
   if(c.mode==='jetons')box.append(tile('Employés',String(t.people),'cette semaine'),tile('Menus',nf.format(t.menus),nf.format(t.sushis)+' Sushis · '+nf.format(t.karaage)+' Karaage'),tile('Total menus donnés',money(t.total),'1 jeton = 1 000 $',true));
   else if(c.mode==='jours')box.append(tile('Employés',String(t.people),'dans la liste'),tile('Menus récupérés',nf.format(t.menus),nf.format(t.sushis)+' Bateau · '+nf.format(t.karaage)+' Poulet'),tile('Total de la semaine',money(t.total),'200 $ le menu',true));
+  else if(c.mode==='tickets')box.append(tile('Serveurs',String(t.people),'cette semaine'),tile('Tickets reçus',nf.format(t.menus),'tickets et jetons'),tile('Gains des serveurs',money(t.total),'100 $ par ticket',true));
   else box.append(tile('Passages',String(t.people),'cette semaine'),tile('Badges vérifiés',t.badges+' / '+t.people,t.people===t.badges?'tout est contrôlé':'à vérifier'),tile('Total de la semaine',money(t.total),'',true));
 }
 
@@ -793,6 +821,7 @@ function lsDupHandle(info){
   return lDay(r,d[0]).then(function(ok){if(ok!==false)toast('« '+r.name+' » est déjà enregistré : la case d’aujourd’hui ('+d[1]+') vient d’être cochée.');});
 }
 function dupNoteText(cid,name){
+  if(cid==='tickets')return '';
   if(cid==='lsevent'){var i=lsDupInfo(name);if(!i)return '';
     if(!i.day)return '⚠ « '+i.row.name+' » est déjà enregistré dans la liste.';
     return i.ticked?'⚠ « '+i.row.name+' » est déjà enregistré. La case d’aujourd’hui ('+i.day[1]+') est déjà cochée : il a déjà récupéré ses menus.'
@@ -808,9 +837,11 @@ function renderForm(){
   f.hidden=!state.adding;f.textContent='';
   if(!state.adding)return;
   var S=state.form;
+  if(c.mode==='tickets'&&S.name===undefined&&state.me)S.name=state.me.displayName;
   var nameInp=h('input',{type:'text',id:'f-name',maxlength:'60',placeholder:'Nom Prénom',required:true,value:S.name||'',oninput:function(e){S.name=e.target.value;sync();}});
   var warn=h('div',{class:'dupnote',role:'status',hidden:true});
   var nameField=h('div',{class:'field name'},h('label',{for:'f-name',text:'Nom / Prénom'}),nameInp,warn);
+  if(c.mode==='tickets')nameField.querySelector('label').textContent='Serveur (prénom nom)';
   var sum=h('span',{class:'sum'}),hint=h('span',{class:'hint'}),submit=h('button',{class:'btn primary',type:'submit',text:'Enregistrer'});
   var extra=[],syncFn=function(){};
   function sync(){syncFn();}
@@ -842,6 +873,23 @@ function renderForm(){
       return lAdd(clean(S.name),S.menu).then(function(ok){if(ok===false){syncFn();return;}toast('Employé ajouté à la liste.');state.form={};renderForm();var n=$('#f-name');if(n)n.focus();});};
     return finish(sy2,onSubmit2);
   }
+  if(c.mode==='tickets'){
+    S.count=S.count||1;S.company=S.company||'';
+    var coInp=h('input',{type:'text',id:'f-company',maxlength:'60',placeholder:'Nom de l’entreprise',list:'coList',autocomplete:'off',value:S.company,oninput:function(e){S.company=e.target.value;sync();}});
+    var known=knownCompanies();
+    var quick=h('div',{class:'chips qc'},known.slice(0,6).map(function(n){return h('button',{type:'button',class:'chip',onclick:function(){S.company=n;coInp.value=n;sync();}},n);}));
+    var cOut=h('b',{text:String(S.count)});
+    var cStep=h('div',{class:'stepper'},h('button',{type:'button','aria-label':'Moins',text:'−',onclick:function(){S.count=Math.max(1,S.count-1);cOut.textContent=S.count;sync();}}),cOut,h('button',{type:'button','aria-label':'Plus',text:'+',onclick:function(){S.count=Math.min(999,S.count+1);cOut.textContent=S.count;sync();}}));
+    extra=[h('div',{class:'field wide'},h('label',{for:'f-company',text:'Entreprise'}),coInp,h('datalist',{id:'coList'},known.map(function(n){return h('option',{value:n});})),quick),
+      h('div',{class:'field'},h('span',{class:'lab',text:'Tickets ou jetons reçus'}),cStep)];
+    valid=function(){return clean(S.name)&&clean(S.company);};
+    var syT=function(){sum.textContent=S.count+' ticket'+(S.count>1?'s':'')+' = '+money(S.count*PAY);hint.textContent=valid()?'':'Indique le serveur et l’entreprise.';};
+    var onSubmitT=function(){var nm=clean(S.name),n=S.count,prev=serverSum(nm);
+      return tAdd(nm,clean(S.company),n).then(function(ok){if(ok===false){syncFn();return;}
+        toast('Ajouté. '+nm+' est à '+(prev+n)+' ticket'+(prev+n>1?'s':'')+' = '+money((prev+n)*PAY)+' cette semaine.');
+        var keep=S.name;state.form={name:keep};renderForm();var x=$('#f-company');if(x)x.focus();});};
+    return finish(syT,onSubmitT);
+  }
   /* DOT */
   S.badge=!!S.badge;
   var badge=h('label',{class:'badgecheck'},h('input',{type:'checkbox',id:'f-badge',checked:S.badge?true:null,onchange:function(e){S.badge=e.target.checked;sync();}}),h('span',{},h('b',{text:'Carte, badge ou gilet présenté'}),h('br'),h('span',{class:'hint',text:'À cocher avant d’enregistrer.'})));
@@ -863,7 +911,7 @@ function renderForm(){
   function finish(sy,onSubmit){
     syncFn=function(){sy();var t=dupNoteText(c.id,S.name);warn.textContent=t;warn.hidden=!t;submit.disabled=!valid();};
     f.onsubmit=function(e){e.preventDefault();if(!valid())return;submit.disabled=true;onSubmit();};
-    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':'Nouvel employé'}),
+    f.append(h('h3',{text:c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Nouveaux tickets':'Nouvel employé'}),
       h('div',{class:'fields'},nameField),h('div',{class:'fields'},extra),
       h('div',{class:'formfoot'},submit,h('button',{class:'btn ghost',type:'button',text:'Fermer',onclick:function(){state.adding=false;renderForm();}}),sum,hint));
     sync();
@@ -890,15 +938,16 @@ function renderTable(){
   var loaded=state.loaded[c.id]&&(c.id!=='lsevent'||state.rosterLoaded);
   if(!loaded){host.append(empty('Chargement','Lecture des données partagées.'));return;}
   var all=viewRows(c.id),q=norm(state.q);
-  var rows=q?all.filter(function(r){return norm(r.name).indexOf(q)>-1;}):all;
+  var rows=q?all.filter(function(r){return norm(r.name).indexOf(q)>-1||(r.company&&norm(r.company).indexOf(q)>-1);}):all;
   if(!all.length){
     host.append(c.mode==='jetons'?empty('Aucune ligne cette semaine','Ajoute le premier employé avec ses jetons.'):
       c.mode==='jours'?empty('Aucun employé dans la liste','Ajoute les employés une seule fois : la liste se retrouve chaque semaine, seuls les jours se recochent.'):
+      c.mode==='tickets'?empty('Aucun ticket cette semaine','Chaque ticket ou jeton reçu apparaît ici, avec le total du serveur.'):
       empty('Aucun passage cette semaine','Chaque passage au comptoir apparaît ici.'));
     return;
   }
   if(!rows.length){host.append(empty('Aucun résultat','Aucun employé ne correspond à cette recherche.'));return;}
-  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):dotTable(rows));
+  host.append(c.mode==='jetons'?marloweTable(rows):c.mode==='jours'?lsTable(rows):c.mode==='tickets'?ticketsTable(rows):dotTable(rows));
   if(fk){var n=host.querySelector('[data-fk="'+fk+'"]');if(n)n.focus();}
 }
 
@@ -939,6 +988,21 @@ function lsTable(rows){
   return h('table',{class:'grid',style:'min-width:900px'},h('thead',{},head),h('tbody',{},body),h('tfoot',{},foot));
 }
 
+function ticketsTable(rows){
+  var all=viewRows('tickets'),asc=all.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);}),run2={},cum={},per={},order=[];
+  asc.forEach(function(r){var k=norm(clean(r.name));run2[k]=(run2[k]||0)+(r.count||0);cum[r.id]=run2[k];});
+  all.forEach(function(r){var k=norm(clean(r.name));if(!per[k]){per[k]={name:r.name,n:0};order.push(k);}per[k].n+=r.count||0;});
+  order.sort(function(a,b){return per[b].n-per[a].n;});
+  var t=totals('tickets');
+  var t1=h('table',{class:'grid'},h('thead',{},h('tr',{},th('Serveur'),th('Tickets'),th('Total à lui verser'))),
+    h('tbody',{},order.map(function(k){return h('tr',{},h('td',{text:per[k].name}),h('td',{text:nf.format(per[k].n)}),moneyCell(per[k].n*PAY));})),
+    h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:nf.format(t.menus)}),h('td',{text:money(t.total)}))));
+  var body=rows.map(function(r){var n=cum[r.id]||0;
+    return h('tr',{},h('td',{class:'dim',text:fmtDT(r.createdAt)}),h('td',{title:r.name,text:r.name}),h('td',{text:r.company||'—'}),h('td',{text:nf.format(r.count||0)}),moneyCell((r.count||0)*PAY),
+      h('td',{text:nf.format(n)+' ticket'+(n>1?'s':'')+' · '+money(n*PAY)}),h('td',{},delBtn('t-'+r.id+'-del','Supprimer',function(){tDel(r);})));});
+  var t2=h('table',{class:'grid'},h('thead',{},h('tr',{},th('Date et heure'),th('Serveur'),th('Entreprise'),th('Tickets'),th('Gain'),th('Total du serveur'),th(''))),h('tbody',{},body));
+  return h('div',{},h('h3',{class:'subh',text:'Total par serveur'}),t1,h('h3',{class:'subh',text:'Détail des tickets reçus'}),t2);
+}
 function dotTable(rows){
   var t=totals('dot');
   var head=h('tr',{},th('Employé'),th('Date et heure'),th('Badge'),th('Menu'),th('Montant'),th(''));
@@ -981,7 +1045,7 @@ function renderRoleChips(){
 }
 function loadDiscordBox(){
   var st=$('#dcState');if(!st||!fb)return;
-  fb.getDiscord().then(function(u){state.dcReady=!!u;st.textContent=u?'Salon Discord configuré ✓. Colle un nouveau lien pour le changer.':'Aucun salon configuré. Dans Discord : Paramètres du salon > Intégrations > Webhooks > Nouveau webhook > Copier l’URL.';st.className='dcstate'+(u?' ok':'');});
+  fb.getDiscord().then(function(u){state.dcReady=!!u;st.textContent=u?'Salon Discord configuré ✓. Colle un nouveau lien pour le changer.':'Aucun salon configuré. Dans Discord, crée un salon de type Forum (un fil est créé par serveur), puis Paramètres du salon > Intégrations > Webhooks > Nouveau webhook > Copier l’URL.';st.className='dcstate'+(u?' ok':'');});
 }
 function renderTeam(){
   if(state.tab!=='equipe')return;

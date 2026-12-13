@@ -148,20 +148,42 @@ export async function setDiscord(url) {
   await setDoc(doc(db, 'meta', 'discord'), { url });
   audit('discord-config', null, null, '', 'salon Discord configuré');
 }
+const slug = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'inconnu';
+async function getThread(key) {
+  try { const s = await getDoc(doc(db, 'discordthreads', key)); return s.exists() ? String(s.data().id || '') : ''; } catch (e) { return ''; }
+}
 export async function sendTickets(o) {
   const url = await getDiscord();
   if (!url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
   const name = String(o.name || '').trim().slice(0, 60), company = String(o.company || '').slice(0, 60);
-  const fd = new FormData();
-  fd.append('payload_json', JSON.stringify({
-    username: name.replace(/discord|clyde/ig, '·') || 'Umami',
-    content: 'Prénom Nom : ' + name + '\nDate : ' + o.date + '\nEntreprise : ' + company,
-    allowed_mentions: { parse: [] }
-  }));
-  fd.append('files[0]', o.file, o.file.name || 'tickets.png');
-  let r;
-  try { r = await fetch(url + '?wait=true', { method: 'POST', body: fd }); }
-  catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  const content = 'Prénom Nom : ' + name + '\nDate : ' + o.date + '\nEntreprise : ' + company + (o.extra ? '\n' + o.extra : '');
+  const username = name.replace(/discord|clyde/ig, '·') || 'Umami';
+  const form = (extra) => {
+    const fd = new FormData();
+    fd.append('payload_json', JSON.stringify(Object.assign({ username, content, allowed_mentions: { parse: [] } }, extra || {})));
+    fd.append('files[0]', o.file, o.file.name || 'tickets.png');
+    return fd;
+  };
+  const post = async (qs, fd) => {
+    try { return await fetch(url + '?wait=true' + qs, { method: 'POST', body: fd }); }
+    catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  };
+  const key = slug(name);
+  let r = null, thread = 'none';
+  const tid = await getThread(key);
+  if (tid) {                                   // le fil du serveur existe déjà : tout y est posté
+    r = await post('&thread_id=' + encodeURIComponent(tid), form());
+    if (r.ok) thread = 'existing';
+  }
+  if (!r || (!r.ok && (r.status === 404 || r.status === 400))) {   // pas de fil (ou fil supprimé) : on le crée
+    r = await post('', form({ thread_name: name }));
+    if (r.ok) {
+      thread = 'new';
+      try { const j = await r.json(); if (j && j.channel_id) await setDoc(doc(db, 'discordthreads', key), { id: String(j.channel_id), name }); } catch (e) { /* le message est parti */ }
+    } else if (r.status === 400) {               // salon texte classique : pas de fil possible, message normal
+      r = await post('', form());
+    }
+  }
   if (!r.ok) {
     if (r.status === 404 || r.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
     if (r.status === 413) throw new Error('Image trop lourde pour Discord.');
@@ -169,14 +191,15 @@ export async function sendTickets(o) {
     throw new Error('Discord a refusé l’envoi (erreur ' + r.status + ').');
   }
   audit('discord', o.companyId || null, null, name, 'tickets envoyés · ' + company);
+  return { thread };
 }
 
 /* ---------- Lecture en direct ---------- */
 export function watchWeek(key, cb, onErr) {
-  const res = { marlowe: [], lsevent: [], dot: [] }, got = {};
-  const stops = ['marlowe', 'lsevent', 'dot'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
+  const res = { marlowe: [], lsevent: [], dot: [], tickets: [] }, got = {};
+  const stops = ['marlowe', 'lsevent', 'dot', 'tickets'].map((c) => onSnapshot(collection(db, 'weeks', c + '-' + key, 'rows'), (snap) => {
     res[c] = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot }, Object.assign({}, got));
+    got[c] = true; cb({ marlowe: res.marlowe, lsevent: res.lsevent, dot: res.dot, tickets: res.tickets }, Object.assign({}, got));
   }, onErr));
   return () => stops.forEach((s) => s());
 }
@@ -268,6 +291,14 @@ export async function addDot(week, o) {
   }
   await setDoc(rowDoc('dot', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
   audit('add', 'dot', week, d.name, d.label + ' · ' + money(d.amount));
+}
+
+export async function addTickets(week, o) {
+  const d = { name: cleanStr(o.name, 60, 'Serveur'), company: cleanStr(o.company, 60, 'Entreprise') };
+  if (!Number.isInteger(o.count) || o.count < 1 || o.count > 9999) bad('Nombre de tickets invalide.');
+  d.count = o.count;
+  await setDoc(rowDoc('tickets', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
+  audit('add', 'tickets', week, d.name, d.count + ' ticket' + (d.count > 1 ? 's' : '') + ' · ' + d.company);
 }
 
 /* ---------- Comptes (administrateurs) ---------- */
