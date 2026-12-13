@@ -475,11 +475,16 @@ function lsRows(){
   state.rows.lsevent.forEach(function(w){if(!seen[w.id])out.push({id:w.id,name:w.name,menu:w.menu,days:w.days||{},createdAt:w.createdAt,hasRow:true});});
   return out.sort(function(a,b){return norm(a.name)<norm(b.name)?-1:1;});
 }
+/* Déclarations + jetons Marlowe saisis par un serveur (100 $ le jeton pour lui). */
+function ticketRows(){
+  var v=state.rows.marlowe.filter(function(r){return r.server;}).map(function(r){return {id:'m-'+r.id,name:r.server,company:'Marlowe Vineyard',count:r.tokens||0,createdAt:r.createdAt,thumb:r.thumb,shot:r.shot,ocr:r.ocr,virtual:true,who:r.name,date:r.createdAt?new Date(r.createdAt).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}):''};});
+  return state.rows.tickets.concat(v);
+}
 function viewRows(cid){
   var rows;
   if(cid==='lsevent')rows=lsRows();
   else if(cid==='marlowe')rows=state.rows.marlowe.slice().sort(function(a,b){return norm(a.name)<norm(b.name)?-1:norm(a.name)>norm(b.name)?1:(a.createdAt||0)-(b.createdAt||0);});
-  else rows=state.rows[cid==='tickets'?'tickets':'dot'].slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  else rows=(cid==='tickets'?ticketRows():state.rows.dot).slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
   return rows;
 }
 function totals(cid){
@@ -495,7 +500,7 @@ function totals(cid){
 }
 
 /* ---------- Écritures ---------- */
-function mAdd(name,tokens,menu,shot){return run(function(){return fb.addMarlowe(weekKey(),name,tokens,menu,shot);});}
+function mAdd(name,tokens,menu,shot){return run(function(){return fb.addMarlowe(weekKey(),name,tokens,menu,shot,state.me&&state.me.displayName);});}
 function mTokens(r,n){n=Math.max(1,Math.min(999,n));return run(function(){return fb.patchMarlowe(weekKey(),r,{tokens:n});});}
 function mMenu(r,menu){var next=r.menu===menu?null:menu;return run(function(){return fb.patchMarlowe(weekKey(),r,{menu:next});});}
 function mDel(r){return run(function(){return fb.deleteRow('marlowe',weekKey(),r);});}
@@ -507,7 +512,7 @@ function dAdd(name,menuId,label,amount){return run(function(){return fb.addDot(w
 function dDel(r){return run(function(){return fb.deleteRow('dot',weekKey(),r);});}
 function tAdd(name,company,count,date,shot){return run(function(){return fb.addTickets(weekKey(),{name:name,company:company,count:count,date:date,shot:shot});});}
 function tDel(r){return run(function(){return fb.deleteRow('tickets',weekKey(),r);});}
-function serverSum(name){var k=norm(clean(name)),n=0;state.rows.tickets.forEach(function(r){if(norm(clean(r.name))===k)n+=r.count||0;});return n;}
+function serverSum(name){var k=norm(clean(name)),n=0;ticketRows().forEach(function(r){if(norm(clean(r.name))===k)n+=r.count||0;});return n;}
 function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Post OP','SAMP','Cayo Beach'],seen={},out=[];function key(x){return norm(clean(x)).replace(/\s+/g,'');}
   base.forEach(function(n){seen[key(n)]=1;out.push(n);});
   state.rows.tickets.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);}).forEach(function(r){var k=key(r.company);if(k&&!seen[k]){seen[k]=1;out.push(clean(r.company));}});return out;}
@@ -1021,9 +1026,9 @@ function ticketsTable(rows){
         h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:nf.format(t.menus)}),h('td',{text:money(t.total)})))));
   }
   var body=rows.map(function(r){var n=cum[r.id]||0;
-    return h('tr',{},dcell(r),h('td',{title:r.name,text:r.name}),h('td',{text:r.company||'—'}),thumbCell(r),ocell(r),
+    return h('tr',{},dcell(r),h('td',{title:r.name,text:r.name}),h('td',{text:(r.company||'—')+(r.virtual?' ('+r.who+')':'')}),thumbCell(r),ocell(r),
       adm?moneyCell((r.count||0)*PAY):null,adm?h('td',{text:nf.format(n)+' ticket'+(n>1?'s':'')+' · '+money(n*PAY)}):null,
-      h('td',{},delBtn('t-'+r.id+'-del','Supprimer',function(){tDel(r);})));});
+      h('td',r.virtual?{class:'dim',text:'dans Marlowe'}:{},r.virtual?null:delBtn('t-'+r.id+'-del','Supprimer',function(){tDel(r);})));});
   var heads=[th('Date'),th('Serveur'),th('Entreprise'),th('Capture'),th('Tickets')];
   if(adm)heads.push(th('Gain'),th('Total du serveur'));heads.push(th(''));
   parts.push(h('h3',{class:'subh',text:'Déclarations de la semaine'}),h('table',{class:'grid'},h('thead',{},h('tr',{},heads)),h('tbody',{},body)));

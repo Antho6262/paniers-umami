@@ -237,12 +237,13 @@ async function shotFields(shot) {
   if (Number.isInteger(shot.ocr)) f.ocr = shot.ocr;
   return f;
 }
-export async function addMarlowe(week, name, tokens, menu, shot) {
+export async function addMarlowe(week, name, tokens, menu, shot, server) {
   name = cleanStr(name, 60, 'Nom');
   if (!Number.isInteger(tokens) || tokens < 1 || tokens > 999) bad('Jetons invalides.');
   if (menu !== 'sushis' && menu !== 'karaage') bad('Menu invalide.');
   const t = Date.now();
   const extra = await shotFields(shot);
+  if (typeof server === 'string' && server.trim()) extra.server = cleanStr(server, 60, 'Serveur');
   await setDoc(rowDoc('marlowe', week, uid()), { name, tokens, menu, createdAt: t, ...extra, ...stamp() });
   audit('add', 'marlowe', week, name, tokens + ' jeton' + (tokens > 1 ? 's' : '') + ' · ' + (menu === 'sushis' ? 'Sushis' : 'Karaage'));
 }
