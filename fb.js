@@ -221,7 +221,7 @@ export function watchAudit(cb, onErr) {
 }
 export function watchUsers(cb, onErr) {
   return onSnapshot(collection(db, 'users'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((u) => !u.replacedBy)
-    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1 }))), onErr);
+    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1, idu: u.idu || '' }))), onErr);
 }
 
 /* ---------- Écritures ---------- */
