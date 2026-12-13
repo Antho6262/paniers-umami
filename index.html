@@ -508,7 +508,9 @@ function dDel(r){return run(function(){return fb.deleteRow('dot',weekKey(),r);})
 function tAdd(name,company,count,date,shot){return run(function(){return fb.addTickets(weekKey(),{name:name,company:company,count:count,date:date,shot:shot});});}
 function tDel(r){return run(function(){return fb.deleteRow('tickets',weekKey(),r);});}
 function serverSum(name){var k=norm(clean(name)),n=0;state.rows.tickets.forEach(function(r){if(norm(clean(r.name))===k)n+=r.count||0;});return n;}
-function knownCompanies(){var seen={'club 77':1},out=['Club 77'];state.rows.tickets.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);}).forEach(function(r){var k=norm(clean(r.company));if(k&&!seen[k]){seen[k]=1;out.push(clean(r.company));}});return out;}
+function knownCompanies(){var base=['Club 77','Globe Oil','Nyrex','Gruppe 6','Post OP','SAMP','Cayo Beach'],seen={},out=[];function key(x){return norm(clean(x)).replace(/\s+/g,'');}
+  base.forEach(function(n){seen[key(n)]=1;out.push(n);});
+  state.rows.tickets.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);}).forEach(function(r){var k=key(r.company);if(k&&!seen[k]){seen[k]=1;out.push(clean(r.company));}});return out;}
 
 /* ---------- Rendu : en-tête, onglets, semaine ---------- */
 function renderTop(){
@@ -888,7 +890,7 @@ function renderForm(){
     var dateInp=h('input',{type:'date',id:'f-date',value:S.date,max:today,oninput:function(e){S.date=e.target.value;sync();}});
     var coInp=h('input',{type:'text',id:'f-company',maxlength:'60',placeholder:'Nom de l’entreprise',list:'coList',autocomplete:'off',value:S.company,oninput:function(e){S.company=e.target.value;sync();}});
     var known=knownCompanies();
-    var quick=h('div',{class:'chips qc'},known.slice(0,6).map(function(n){return h('button',{type:'button',class:'chip',onclick:function(){S.company=n;coInp.value=n;sync();}},n);}));
+    var quick=h('div',{class:'chips qc'},known.slice(0,7).map(function(n){return h('button',{type:'button',class:'chip',onclick:function(){S.company=n;coInp.value=n;sync();}},n);}));
     var cOut=h('b',{text:String(S.count)});
     var cStep=h('div',{class:'stepper'},h('button',{type:'button','aria-label':'Moins',text:'−',onclick:function(){S.count=Math.max(1,S.count-1);cOut.textContent=S.count;sync();}}),cOut,h('button',{type:'button','aria-label':'Plus',text:'+',onclick:function(){S.count=Math.min(999,S.count+1);cOut.textContent=S.count;sync();}}));
     var capT=shotField(S,'Capture des tickets',function(n){S.count=Math.max(1,Math.min(999,n));cOut.textContent=S.count;sync();},sync);
