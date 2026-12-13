@@ -156,7 +156,7 @@ export async function sendTickets(o) {
   const url = await getDiscord();
   if (!url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
   const name = String(o.name || '').trim().slice(0, 60), company = String(o.company || '').slice(0, 60);
-  const content = 'Prénom Nom : ' + name + '\nDate : ' + o.date + '\nEntreprise : ' + company + (o.extra ? '\n' + o.extra : '');
+  const content = 'Prénom Nom : ' + name + '\nDate : ' + o.date + '\nEntreprise : ' + company;
   const username = name.replace(/discord|clyde/ig, '·') || 'Umami';
   const form = (extra) => {
     const fd = new FormData();
@@ -219,12 +219,31 @@ const rowDoc = (company, week, id) => doc(db, 'weeks', company + '-' + week, 'ro
 const emptyDays = () => Object.fromEntries(DAYKEYS.map((k) => [k, false]));
 const stamp = () => ({ ts: Date.now(), by: auth.currentUser.uid });
 
-export async function addMarlowe(week, name, tokens, menu) {
+/* Captures : l'image réduite est rangée à part (collection shots) ; la ligne ne garde qu'une miniature. */
+export async function saveShot(data) {
+  if (typeof data !== 'string' || data.length > 600000) bad('Capture trop lourde.');
+  const id = uid();
+  await setDoc(doc(db, 'shots', id), { data, ts: Date.now(), by: auth.currentUser.uid });
+  return id;
+}
+export async function getShot(id) {
+  const s = await getDoc(doc(db, 'shots', String(id)));
+  return s.exists() ? String(s.data().data || '') : '';
+}
+async function shotFields(shot) {
+  if (!shot || !shot.full) return {};
+  const f = { shot: await saveShot(shot.full) };
+  if (typeof shot.thumb === 'string' && shot.thumb.length < 30000) f.thumb = shot.thumb;
+  if (Number.isInteger(shot.ocr)) f.ocr = shot.ocr;
+  return f;
+}
+export async function addMarlowe(week, name, tokens, menu, shot) {
   name = cleanStr(name, 60, 'Nom');
   if (!Number.isInteger(tokens) || tokens < 1 || tokens > 999) bad('Jetons invalides.');
   if (menu !== 'sushis' && menu !== 'karaage') bad('Menu invalide.');
   const t = Date.now();
-  await setDoc(rowDoc('marlowe', week, uid()), { name, tokens, menu, createdAt: t, ...stamp() });
+  const extra = await shotFields(shot);
+  await setDoc(rowDoc('marlowe', week, uid()), { name, tokens, menu, createdAt: t, ...extra, ...stamp() });
   audit('add', 'marlowe', week, name, tokens + ' jeton' + (tokens > 1 ? 's' : '') + ' · ' + (menu === 'sushis' ? 'Sushis' : 'Karaage'));
 }
 export async function patchMarlowe(week, row, patch) {
@@ -297,6 +316,8 @@ export async function addTickets(week, o) {
   const d = { name: cleanStr(o.name, 60, 'Serveur'), company: cleanStr(o.company, 60, 'Entreprise') };
   if (!Number.isInteger(o.count) || o.count < 1 || o.count > 9999) bad('Nombre de tickets invalide.');
   d.count = o.count;
+  if (typeof o.date === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(o.date)) d.date = o.date;
+  Object.assign(d, await shotFields(o.shot));
   await setDoc(rowDoc('tickets', week, uid()), { ...d, createdAt: Date.now(), ...stamp() });
   audit('add', 'tickets', week, d.name, d.count + ' ticket' + (d.count > 1 ? 's' : '') + ' · ' + d.company);
 }
