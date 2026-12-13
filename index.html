@@ -135,14 +135,14 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 <main id="app" hidden>
 <!-- ===== Onglets entreprises ===== -->
 <style>
-.tabs{display:flex;gap:8px;overflow-x:auto;padding:16px 0 0;scrollbar-width:thin}
-.tab{flex:1 0 190px;display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--panel);color:var(--mute);text-align:left;position:relative;min-width:0}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:8px;padding:16px 0 10px}
+.tab{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--mute);text-align:left;position:relative;min-width:0}
 .tab img,.tab .mono{width:42px;height:42px;object-fit:contain;flex:none}
 .tab .mono{display:grid;place-items:center;border-radius:10px;background:#2a3340;color:#cfe0f3;font:800 14px var(--display);letter-spacing:.06em}
-.tab b{display:block;color:var(--paper);font-weight:600;white-space:nowrap}
+.tab b{display:block;color:var(--paper);font-weight:600;white-space:normal;line-height:1.15}
 .tab small{font-variant-numeric:tabular-nums;font-size:13px}
 .tab[aria-selected="true"]{background:var(--panel-2);color:var(--paper)}
-.tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--brand,var(--red));border-radius:3px 3px 0 0}
+.tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--brand,var(--red));border-radius:0 0 14px 14px}
 .tab:hover{color:var(--paper)}
 .adminnav{display:inline-flex;gap:4px}.adminnav .iconbtn[aria-current=page]{color:var(--gold);background:var(--panel-2)}
 .tab.journal .mono{background:#3a1f1a;color:var(--gold)}
@@ -568,6 +568,8 @@ var ROOMS=[
   {id:'Salle de concert',label:'Salle de concert',sub:'30 000 $ · évènements privés'},
   {id:'Salle entière pour réception',label:'Salle entière pour réception',sub:'100 000 $'},
   {id:'__other',label:'Autre',sub:'À écrire'}];
+var ROOM_PRICE={'Salle Chicha entière':20000,'Salle Jardin Zen':15000,'Salle de concert':30000,'Salle entière pour réception':100000};
+function roomDue(room,persons,pay,amount){var tot=room==='Carré VIP'?2500*persons:ROOM_PRICE[room];if(!tot)return null;return Math.max(0,tot-(pay==='no'?0:(+amount||0)));}
 function rWhen(r){var p=String(r.date).split('-'),t=String(r.time).split(':');return p[2]+'/'+p[1]+' à '+t[0]+'h'+(t[1]==='00'?'':t[1]);}
 function rDel(r){return run(function(){return fb.deleteResa(r);});}
 function hPay(r){return Math.round((r.minutes||0)*HOURLY/60);}
@@ -965,7 +967,7 @@ function renderForm(){
     var todayR=parisDay();
     S.room=S.room||'';S.other=S.other||'';S.persons=S.persons||2;S.date=S.date||todayR;S.time=S.time||'';S.phone=S.phone||'';
     if(S.conso===undefined)S.conso='à voir sur place';
-    S.pay=S.pay||'no';S.amount=S.amount||'';
+    S.pay=S.pay||'no';S.amount=S.amount||'';S.due=S.due||'';
     var roomName=function(){return S.room==='__other'?clean(S.other):S.room;};
     var otherF=h('div',{class:'field wide'},h('label',{for:'f-other',text:'Salle ou table (à écrire)'}),h('input',{type:'text',id:'f-other',maxlength:'80',value:S.other,oninput:function(e){S.other=e.target.value;sync();}}));
     otherF.hidden=S.room!=='__other';
@@ -975,6 +977,8 @@ function renderForm(){
     var amtL=h('label',{for:'f-amount',text:S.pay==='dep'?'Montant de l’acompte ($)':'Montant payé ($)'});
     var amtF=h('div',{class:'field'},amtL,h('input',{type:'number',id:'f-amount',min:'1',step:'1',inputmode:'numeric',value:S.amount,oninput:function(e){S.amount=e.target.value;sync();}}));
     amtF.hidden=S.pay==='no';
+    var dueIn=h('input',{type:'number',id:'f-due',min:'0',step:'1',inputmode:'numeric',value:S.due,oninput:function(e){S.due=e.target.value;S.dueTouched=true;}});
+    var dueF=h('div',{class:'field'},h('label',{for:'f-due',text:'Reste à payer ($)'}),dueIn);
     var payBox=chips([{id:'no',label:'Pas payé',sub:'pense à demander un acompte'},{id:'dep',label:'Acompte versé',sub:'indique le montant'},{id:'yes',label:'Payé en totalité',sub:'indique le montant'}],'pay',function(){amtF.hidden=S.pay==='no';amtL.textContent=S.pay==='dep'?'Montant de l’acompte ($)':'Montant payé ($)';if(!amtF.hidden){var a=$('#f-amount');if(a)a.focus();}});
     extra=[h('div',{class:'field wide'},h('span',{class:'lab',text:'Salle / table'}),roomBox),otherF,
       h('div',{class:'field'},h('span',{class:'lab',text:'Nombre de personnes'}),pStep),
@@ -982,11 +986,11 @@ function renderForm(){
       h('div',{class:'field'},h('label',{for:'f-time',text:'Heure'}),h('input',{type:'time',id:'f-time',value:S.time,oninput:function(e){S.time=e.target.value;sync();}})),
       h('div',{class:'field'},h('label',{for:'f-phone',text:'Numéro de téléphone'}),h('input',{type:'text',id:'f-phone',maxlength:'30',inputmode:'tel',placeholder:'555-000-000',value:S.phone,oninput:function(e){S.phone=e.target.value;sync();}})),
       h('div',{class:'field wide'},h('label',{for:'f-conso',text:'Consommation'}),h('input',{type:'text',id:'f-conso',maxlength:'120',value:S.conso,oninput:function(e){S.conso=e.target.value;sync();}})),
-      h('div',{class:'field wide'},h('span',{class:'lab',text:'Paiement'}),payBox),amtF];
+      h('div',{class:'field wide'},h('span',{class:'lab',text:'Paiement'}),payBox),amtF,dueF];
     valid=function(){return clean(S.name)&&roomName()&&S.persons>=1&&S.date>=todayR&&S.time&&clean(S.phone)&&clean(S.conso)&&(S.pay==='no'||+S.amount>=1);};
-    var syR=function(){sum.textContent=roomName()?roomName()+' · '+S.persons+' pers.':'';hint.textContent=valid()?'':!roomName()?'Choisis la salle ou la table.':!clean(S.name)?'Indique le nom du client.':!S.time||!S.date?'Indique la date et l’heure.':!clean(S.phone)?'Indique le numéro de téléphone.':S.pay!=='no'&&!(+S.amount>=1)?'Indique le montant versé.':'Complète les champs.';};
+    var syR=function(){if(!S.dueTouched){var dv=roomDue(roomName(),S.persons,S.pay,S.amount);S.due=dv===null?'':String(dv);dueIn.value=S.due;}sum.textContent=roomName()?roomName()+' · '+S.persons+' pers.':'';hint.textContent=valid()?'':!roomName()?'Choisis la salle ou la table.':!clean(S.name)?'Indique le nom du client.':!S.time||!S.date?'Indique la date et l’heure.':!clean(S.phone)?'Indique le numéro de téléphone.':S.pay!=='no'&&!(+S.amount>=1)?'Indique le montant versé.':'Complète les champs.';};
     var onSubmitR=function(){
-      var pl={room:roomName(),name:clean(S.name),phone:clean(S.phone),conso:clean(S.conso),persons:S.persons,date:S.date,time:S.time,pay:S.pay==='yes'?'paid':S.pay==='dep'?'deposit':'none',amount:+S.amount};
+      var pl={room:roomName(),name:clean(S.name),phone:clean(S.phone),conso:clean(S.conso),persons:S.persons,date:S.date,time:S.time,pay:S.pay==='yes'?'paid':S.pay==='dep'?'deposit':'none',amount:+S.amount,due:S.due===''?null:Math.max(0,Math.round(+S.due))};
       return fb.addResa(pl).then(function(saved){
         var d=new Date(pl.date+'T12:00:00');
         if(+mondayOf(d)!==+state.monday){state.monday=mondayOf(d);resetWeekData();renderAll();subscribeWeek();}

@@ -178,7 +178,9 @@ export function resaText(r) {
   return ['Salle/Table : **' + mdEsc(r.room) + ' pour ' + r.persons + ' personne' + (r.persons > 1 ? 's' : '') + '**',
     'Nom et Prénom : **' + mdEsc(r.name) + '**', 'Date et heure : **' + when + '**',
     'numéro de téléphone : **' + mdEsc(r.phone) + '**', 'consommation : **' + mdEsc(r.conso) + '**',
-    r.paid ? '**Payement effectué : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : r.deposit ? '**Acompte versé : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : '**aucun payement Effectué**'].join('\n');
+    r.paid ? '**Payement effectué : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : r.deposit ? '**Acompte versé : ' + Number(r.amount).toLocaleString('fr-FR') + ' $**' : '**aucun payement Effectué**',
+    'Reste à payer : **' + (r.due === undefined || r.due === null ? 'à définir' : Number(r.due).toLocaleString('fr-FR') + ' $') + '**',
+    '', '👥 *Serveurs : indiquez votre présence (✅ présent / ❌ absent) en réagissant à ce message.*'].join('\n');
 }
 export async function addResa(o) {
   const d = { room: cleanStr(o.room, 80, 'Salle / table'), name: cleanStr(o.name, 60, 'Nom et prénom'), phone: cleanStr(o.phone, 30, 'Numéro de téléphone'), conso: cleanStr(o.conso, 120, 'Consommation') };
@@ -187,6 +189,7 @@ export async function addResa(o) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(o.time)) bad('Date ou heure invalide.');
   const paid = o.pay === 'paid', deposit = o.pay === 'deposit', amount = (paid || deposit) ? Math.floor(Number(o.amount)) : 0;
   if ((paid || deposit) && !(amount >= 1 && amount <= 100000000)) bad('Indique le montant versé.');
+  if (o.due !== undefined && o.due !== null) { const due = Math.floor(Number(o.due)); if (!(due >= 0 && due <= 100000000)) bad('Reste à payer invalide.'); d.due = due; }
   Object.assign(d, { persons, date: o.date, time: o.time, atMs: parisMs(o.date, o.time), paid, deposit, amount, reminded: false });
   const id = uid();
   await setDoc(doc(db, 'resa', id), { ...d, createdAt: Date.now(), ...stamp() });

@@ -18,7 +18,9 @@ function texte(f) {
   return ['Salle/Table : **' + mdEsc(str(f, 'room')) + ' pour ' + persons + ' personne' + (persons > 1 ? 's' : '') + '**',
     'Nom et Prénom : **' + mdEsc(str(f, 'name')) + '**', 'Date et heure : **' + when + '**',
     'numéro de téléphone : **' + mdEsc(str(f, 'phone')) + '**', 'consommation : **' + mdEsc(str(f, 'conso')) + '**',
-    bool(f, 'paid') ? '**Payement effectué : ' + amount + ' $**' : bool(f, 'deposit') ? '**Acompte versé : ' + amount + ' $**' : '**aucun payement Effectué**'].join('\n');
+    bool(f, 'paid') ? '**Payement effectué : ' + amount + ' $**' : bool(f, 'deposit') ? '**Acompte versé : ' + amount + ' $**' : '**aucun payement Effectué**',
+    'Reste à payer : **' + (f.due ? num(f, 'due').toLocaleString('fr-FR') + ' $' : 'à définir') + '**',
+    '', '👥 *Serveurs : indiquez votre présence (✅ présent / ❌ absent) en réagissant à ce message.*'].join('\n');
 }
 
 const auth = await call('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + KEY, {
