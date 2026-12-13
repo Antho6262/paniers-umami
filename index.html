@@ -10,7 +10,7 @@
 <style>
 :root{
 /* Disposition : bandeau marque, onglets entreprises, barre de semaine, panneau de saisie. Laque sombre, rouge Umami, or. */
---ink:#120e0d;--panel:#1c1514;--panel-2:#261c1a;--line:#3b2e2a;--paper:#f4ecda;--mute:#b4a395;--red:#e5472f;--gold:#dcae52;--ok:#7bd3a0;--bad:#ff8878;
+--ink:#120e0d;--panel:rgba(26,18,17,.8);--panel-2:rgba(38,27,25,.86);--solid:#261c1a;--line:#3b2e2a;--paper:#f4ecda;--mute:#b4a395;--red:#e5472f;--gold:#dcae52;--ok:#7bd3a0;--bad:#ff8878;
 --display:"Shippori Mincho",Georgia,"Times New Roman",serif;--body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
 color-scheme:dark;
 }
@@ -24,13 +24,36 @@ button{cursor:pointer}
 h1,h2,h3,p{margin:0}
 .wrap{max-width:1200px;margin:0 auto;padding:0 16px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---- Fond : dragon Umami ---- */
+#bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:radial-gradient(1100px 650px at 82% 8%,#4d1711 0%,transparent 62%),radial-gradient(900px 600px at 8% 100%,#2c0f0b 0%,transparent 60%),linear-gradient(180deg,#150a09,#0c0605)}
+#bg .sun{position:absolute;right:-10vw;top:-18vh;width:min(78vw,900px);aspect-ratio:1;border-radius:50%;opacity:.3;
+  background:repeating-linear-gradient(0deg,transparent 0 11px,rgba(0,0,0,.55) 11px 14px),radial-gradient(circle at 38% 36%,#d7391f 0%,#8a170d 55%,#4a0a06 100%);
+  -webkit-mask-image:radial-gradient(circle,#000 55%,transparent 72%);mask-image:radial-gradient(circle,#000 55%,transparent 72%);animation:sunp 9s ease-in-out infinite alternate}
+#bg .dragon{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%;opacity:.62;animation:drift 22s ease-in-out infinite alternate;will-change:transform}
+#bg .grain{position:absolute;inset:0;opacity:.07;background-image:repeating-linear-gradient(45deg,#fff 0 1px,transparent 1px 3px)}
+#bg .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 38%,rgba(0,0,0,.62) 100%)}
+#bg .em{position:absolute;bottom:-20px;border-radius:50%;background:radial-gradient(circle,#ffd27a 0%,#ff6a2a 45%,transparent 70%);opacity:0;animation:rise linear infinite}
+@keyframes drift{from{transform:translate3d(-8px,6px,0) scale(1.015)}to{transform:translate3d(10px,-10px,0) scale(1.045)}}
+@keyframes sunp{from{opacity:.24}to{opacity:.36}}
+@keyframes rise{0%{transform:translate3d(0,0,0);opacity:0}12%{opacity:.9}100%{transform:translate3d(var(--dx),-105vh,0);opacity:0}}
+header.top,#app{position:relative;z-index:1}
+header.top{background:linear-gradient(180deg,rgba(34,22,20,.9),rgba(18,12,11,.55));backdrop-filter:blur(8px);border-bottom:1px solid rgba(220,174,82,.35)}
+.tile,.tablewrap,.addform,.how,.journalbox,.weekbar,.tab{backdrop-filter:blur(7px)}
+.tile{box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.grid th{background:var(--solid)}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true"><div class="sun"></div><img class="dragon" src="fond-dragon.svg" alt=""><div class="grain"></div><div class="vig"></div></div>
+<script>
+(function(){var b=document.getElementById('bg'),r=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;if(r)return;
+for(var i=0;i<26;i++){var e=document.createElement('span'),z=2+Math.random()*4;e.className='em';e.style.cssText='left:'+(Math.random()*100)+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(11+Math.random()*16)+'s;animation-delay:-'+(Math.random()*20)+'s;--dx:'+((Math.random()-.5)*160)+'px';b.insertBefore(e,b.querySelector('.grain'));}})();
+</script>
 
 <!-- ===== Écran de connexion ===== -->
 <style>
-#gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;overflow:auto;background:radial-gradient(900px 500px at 50% 10%,#3a1712 0%,var(--ink) 70%)}
+#gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;overflow:auto;background:radial-gradient(900px 520px at 50% 20%,rgba(58,23,18,.5),rgba(10,6,5,.3) 70%)}
+#gate .card{padding:26px 24px;border-radius:20px;background:rgba(14,9,8,.74);border:1px solid rgba(220,174,82,.3);backdrop-filter:blur(10px);box-shadow:0 30px 80px rgba(0,0,0,.6)}
 #gate .card{width:min(400px,100%);text-align:center;display:grid;gap:14px;justify-items:center}
 #gate img{width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 10px 30px rgba(229,71,47,.35))}
 #gate h2{font:800 30px/1.1 var(--display);text-wrap:balance}
