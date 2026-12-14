@@ -349,6 +349,31 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
     <div id="abBody"></div>
   </div>
 </section>
+<style>
+.pf{border-radius:50%;object-fit:cover;flex:none;display:block;width:44px;height:44px;border:2px solid var(--gold)}
+.pf.big{width:96px;height:96px}.pf.xl{width:132px;height:132px;border-width:3px}
+.pf.ini{display:grid;place-items:center;background:var(--red);color:#fff;font:800 20px/1 var(--display)}
+.pf.big.ini{font-size:38px}.pf.xl.ini{font-size:52px}
+.frgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.frcard{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px 18px;display:grid;gap:10px;align-content:start}
+.frcard h3{font:800 20px/1.1 var(--display);color:var(--gold)}
+.freotw{display:flex;gap:22px;align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));border-radius:18px;padding:20px 24px;background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 16%,var(--panel)),var(--panel))}
+.freotw .k{font:700 12px/1 var(--body,inherit);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.freotw b.n{display:block;font:800 30px/1.1 var(--display);margin:6px 0}
+.frrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.frrow:first-of-type{border-top:0}
+.frrow .t{flex:1;min-width:0}.frrow .t b{display:block}.frrow .t small{color:var(--mute)}
+.frhist{display:flex;gap:14px;flex-wrap:wrap}
+.frh{display:grid;gap:6px;justify-items:center;text-align:center;width:112px}
+.frh small{color:var(--mute)}
+</style>
+<section id="fame" class="company" hidden>
+  <div class="band"><div class="wrap" id="frBandIn"></div></div>
+  <div class="wrap">
+    <div id="frAdmin"></div>
+    <div id="frData"></div>
+  </div>
+</section>
 <section id="advent" class="company" hidden>
   <div class="band"><div class="wrap" id="avBandIn"></div></div>
   <div class="wrap">
@@ -569,7 +594,7 @@ function setGate(kind){
 function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
-  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];
+  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];state.profiles=[];state.fame=[];
   setGate('login');$('#loginErr').textContent=msg||'';$('#lPass').value='';
 }
 function toast(msg,err){
@@ -698,7 +723,7 @@ function renderTabs(){
   var groups=[
     ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
     ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
-    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');})]],
+    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');})]],
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
   ];
   if(state.admin)groups.push(['Administration',[['recap','Récap semaine','RC'],['equipe','Équipe','ÉQ'],['journal','Journal','JR'],['parametres','Paramètres','PA']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
@@ -719,7 +744,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||hash==='absences'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
+    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -727,12 +752,13 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap';
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame';
   var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#side').hidden=isV;$('#app').classList.toggle('solo',isV);
-  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#weekbar').hidden=true;return;}
-  $('#panel').hidden=isJ||isT||isA||isB||isS||isR;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS;
+  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#fame').hidden=true;$('#weekbar').hidden=true;return;}
+  $('#fame').hidden=!isF;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
+  if(isF){renderFame();return;}
   if(isS){loadDiscordBox();return;}
   if(isR){renderRecap();return;}
   if(isJ){loadAudit();return;}
@@ -974,7 +1000,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame')return;
   if(state.tab==='recap'){renderRecap();return;}
   renderTiles();renderTable();
 }
@@ -1321,6 +1347,90 @@ function renderJournal(){
   });
 }
 
+
+/* ---------- Hall of Fame ---------- */
+var FAME_CATS=['Top Service','Top Vendeur','Plus long RH Stagiaire'];
+function profOf(name){var k=norm(clean(name));return (state.profiles||[]).filter(function(p){return norm(clean(p.name))===k;})[0]||null;}
+function face(name,cls){var p=profOf(name);return p&&p.photo?h('img',{class:'pf '+(cls||''),src:p.photo,alt:name}):h('div',{class:'pf ini '+(cls||''),'aria-hidden':'true',text:(clean(name)||'?').charAt(0).toUpperCase()});}
+function weekLabel(k){return 'Semaine '+(+String(k).split('-W')[1]);}
+function curWeekKey(){var w=isoWeek(mondayOf(new Date()));return w.year+'-W'+String(w.week).padStart(2,'0');}
+function myAvatar(){
+  if(!state.me)return;var a=$('#avatar'),p=profOf(state.me.displayName);
+  if(p&&p.photo){a.textContent='';a.style.backgroundImage='url('+p.photo+')';a.style.backgroundSize='cover';a.style.backgroundPosition='center';}
+  else{a.style.backgroundImage='';a.textContent=(state.me.displayName||'?').charAt(0).toUpperCase();}
+}
+function photoFile(f){
+  if(!f)return;var r=new FileReader();
+  r.onload=function(){var im=new Image();
+    im.onload=function(){var S=220,c=document.createElement('canvas');c.width=c.height=S;var m=Math.min(im.width,im.height),x=c.getContext('2d');
+      x.fillStyle='#000';x.fillRect(0,0,S,S);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,S,S);
+      var d=c.toDataURL('image/jpeg',0.82);
+      run(function(){return fb.setMyPhoto(d);}).then(function(ok){if(ok)toast('Photo enregistrée.');});};
+    im.onerror=function(){toast('Image illisible.',true);};im.src=r.result;};
+  r.readAsDataURL(f);
+}
+function renderFame(){
+  var sec=$('#fame');sec.style.setProperty('--brand','#dcae52');sec.style.setProperty('--on-brand','#1a1208');
+  var inner=$('#frBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Hall of Fame'}),h('p',{text:'Les records du restaurant et l’employé de la semaine. Ajoute ta photo dans « Mon profil » pour apparaître ici.'})));
+  var ad=$('#frAdmin');ad.textContent='';
+  if(state.admin){
+    var names=h('datalist',{id:'frNames'},(state.users||[]).filter(function(u){return u.active&&u.role!=='vendeur';}).map(function(u){return h('option',{value:u.displayName});}));
+    var wk=[];for(var i=0;i<6;i++){var m=addDays(mondayOf(new Date()),-7*i),w=isoWeek(m);wk.push(w.year+'-W'+String(w.week).padStart(2,'0'));}
+    var f1=h('form',{class:'addform',id:'eoForm',autocomplete:'off',onsubmit:function(e){e.preventDefault();
+      var who=clean($('#eoWho').value);if(!who){toast('Choisis l’employé.',true);return;}
+      run(function(){return fb.setEotw($('#eoWeek').value,who,clean($('#eoNote').value),$('#eoFac').value||0);}).then(function(ok){if(ok){$('#eoFac').value='';$('#eoWho').value='';$('#eoNote').value='';toast('Employé de la semaine enregistré.');}});}},
+      h('h3',{text:'Définir l’employé de la semaine'}),
+      h('div',{class:'fields'},
+        h('div',{class:'field wide'},h('label',{for:'eoWho',text:'Employé'}),h('input',{type:'text',id:'eoWho',maxlength:'60',list:'frNames'})),
+        h('div',{class:'field'},h('label',{for:'eoWeek',text:'Semaine'}),h('select',{id:'eoWeek'},wk.map(function(k){return h('option',{value:k,text:weekLabel(k)});}))),
+        h('div',{class:'field'},h('label',{for:'eoFac',text:'Factures faites'}),h('input',{type:'number',id:'eoFac',min:'0',max:'100000',step:'1',style:'width:120px'})),
+        h('div',{class:'field wide'},h('label',{for:'eoNote',text:'Message (facultatif)'}),h('input',{type:'text',id:'eoNote',maxlength:'300'}))),
+      h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'eoSave'},'Enregistrer')));
+    var f2=h('form',{class:'addform',id:'frForm',autocomplete:'off',onsubmit:function(e){e.preventDefault();
+      var v=clean($('#frVal').value),who=clean($('#frWho').value);
+      if(!v||!who){toast('Écris le record et le nom.',true);return;}
+      run(function(){return fb.addRecord({title:$('#frCat').value,value:v,who:who,note:clean($('#frNote').value)});}).then(function(ok){if(ok){$('#frVal').value='';$('#frWho').value='';$('#frNote').value='';toast('Record ajouté.');}});}},
+      h('h3',{text:'Ajouter un record'}),
+      h('div',{class:'fields'},
+        h('div',{class:'field'},h('label',{for:'frCat',text:'Catégorie'}),h('select',{id:'frCat'},FAME_CATS.map(function(c){return h('option',{value:c,text:c});}))),
+        h('div',{class:'field wide'},h('label',{for:'frVal',text:'Record'}),h('input',{type:'text',id:'frVal',maxlength:'80',placeholder:'1 386 775 $ ou 12 semaines consécutives'})),
+        h('div',{class:'field wide'},h('label',{for:'frWho',text:'Par'}),h('input',{type:'text',id:'frWho',maxlength:'60',list:'frNames'})),
+        h('div',{class:'field wide'},h('label',{for:'frNote',text:'Note (facultatif)'}),h('input',{type:'text',id:'frNote',maxlength:'300',placeholder:'Nouveau record'}))),
+      h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'frSave'},'Ajouter')));
+    ad.append(names,h('details',{class:'how',id:'frAdm'},h('summary',{text:'Administration du Hall of Fame'}),h('div',{class:'howbody',style:'display:grid;gap:12px'},f1,f2)));
+  }
+  renderFameData();
+}
+function renderFameData(){
+  if(state.tab!=='halloffame')return;
+  var box=$('#frData');box.textContent='';
+  var me=state.me,mp=profOf(me.displayName);
+  var fi=h('input',{type:'file',accept:'image/*',hidden:true,id:'pfFile',onchange:function(e){photoFile(e.target.files&&e.target.files[0]);e.target.value='';}});
+  box.append(h('h3',{class:'avh',text:'Mon profil'}),
+    h('div',{class:'frcard',style:'display:flex;gap:18px;align-items:center;flex-wrap:wrap'},face(me.displayName,'big'),
+      h('div',{style:'flex:1;min-width:200px'},h('b',{text:me.displayName,style:'font-size:20px'}),h('p',{class:'dim',text:mp?'Ta photo apparaît dans le Hall of Fame.':'Ajoute ta photo : elle apparaîtra si tu es employé de la semaine ou dans un record.'})),
+      h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},fi,h('button',{class:'btn primary',type:'button',id:'pfPick',onclick:function(){fi.click();}},mp?'Changer ma photo':'Choisir une photo'),
+        mp?h('button',{class:'btn ghost',type:'button',id:'pfDel',onclick:function(){run(function(){return fb.removeMyPhoto();});}},'Retirer'):null)));
+  var eo=state.fame.filter(function(f){return f.kind==='eotw';}).sort(function(a,b){return a.week<b.week?1:-1;});
+  box.append(h('h3',{class:'avh',style:'margin-top:22px',text:'Employé de la semaine'}));
+  if(!eo.length)box.append(empty('Pas encore d’employé de la semaine','Un admin le définira bientôt.'));
+  else{
+    var c=eo[0];
+    box.append(h('div',{class:'freotw',id:'eotwNow'},face(c.who,'xl'),h('div',{style:'flex:1;min-width:200px'},h('span',{class:'k',text:'Employé de la semaine · '+weekLabel(c.week)}),h('b',{class:'n',text:c.who}),c.factures?h('p',{style:'font-weight:700',text:c.factures+(c.factures>1?' factures réalisées':' facture réalisée')}):null,c.note?h('p',{text:c.note}):null),
+      state.admin?delBtn('eo-del-'+c.week,'Retirer',function(){run(function(){return fb.deleteFame(c);});}):null));
+    if(eo.length>1)box.append(h('p',{class:'dim',style:'margin:16px 0 8px',text:'Les précédents'}),h('div',{class:'frhist'},eo.slice(1).map(function(f){return h('div',{class:'frh'},face(f.who,'big'),h('b',{text:f.who}),h('small',{text:weekLabel(f.week)+(f.factures?' · '+f.factures+' fact.':'')}),state.admin?delBtn('eo-del-'+f.week,'Retirer',function(){run(function(){return fb.deleteFame(f);});}):null);})));
+  }
+  box.append(h('h3',{class:'avh',style:'margin-top:22px',text:'Records'}));
+  var g=h('div',{class:'frgrid'});
+  FAME_CATS.forEach(function(cat){
+    var l=state.fame.filter(function(f){return f.kind==='record'&&f.title===cat;}).sort(function(a,b){return b.ts-a.ts;});
+    g.append(h('div',{class:'frcard',dataset:{fk:'cat-'+cat}},h('h3',{text:cat}),
+      l.length?l.map(function(f){return h('div',{class:'frrow'},face(f.who),h('div',{class:'t'},h('b',{text:f.value}),h('small',{text:'par '+f.who+(f.note?' · '+f.note:'')})),state.admin?delBtn('fr-del-'+f.id,'Supprimer',function(){run(function(){return fb.deleteFame(f);});}):null);}):h('p',{class:'dim',text:'Aucun record pour le moment.'})));
+  });
+  box.append(g);
+}
+
 /* ---------- Calendrier de l'avent ---------- */
 var ADV=[[1,"L’ame de l’équipe","Collector",1,18000,4300],[2,"Granité","Granité",2,100,20],[3,"Edamame","Entrée",2,250,60],[4,"Dragon Haze","Fumette",2,350,130],[5,"Mochis glacés","Dessert",5,100,40],[6,"Takoyaki","Plat",2,240,80],[7,"Pink Dragon Haze","Fumette",2,350,130],[8,"Luxury GrapeSoda","Mocktail",3,350,150],[9,"Caviar","Entrée",3,500,150],[10,"Dragon Smoke","Fumette",5,400,130],[11,"Pipe du Sabat","Fumette",2,450,115],[12,"Croc du Fuji","Collector",1,18000,4300],[13,"Sashimi Fugu","Plat",2,1000,120],[14,"Saké du Rituel","Alcool",2,500,100],[15,"Vin de Riz","Alcool",3,750,350],[16,"Kaiseki Royale","Plat",3,250,120],[17,"Nori Necromancer","Fumette",2,600,130],[18,"Bouquet de fleurs","Fleurs",1,2500,230],[19,"Saké Fuji","Alcool",2,1200,120],[20,"Vin Umami","Alcool",2,1000,100],[21,"Abyssale","Alcool",3,3500,350],[22,"Saké de la Sorcière","Alcool",2,500,100],[23,"Magnum de Champagne","Alcool",1,6000,350],[24,"Kitsune Hivernal","Collector",1,18000,4300]];
 var ADV_BUDGET=45000;
@@ -1589,12 +1699,13 @@ window.addEventListener('hashchange',function(){var hs=location.hash.replace('#'
 
 function enter(u){
   state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur';
-  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#whoRole').textContent=state.admin?'Admin':state.vendor?'Vendeur':'Équipe';
+  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.vendor?'Vendeur':'Équipe';
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||hs==='halloffame'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
+  if(!state.vendor){unsubs.push(fb.watchProfiles(function(l){state.profiles=l;myAvatar();renderFameData();},onWatchErr));unsubs.push(fb.watchFame(function(l){state.fame=l;renderFameData();},onWatchErr));}
   if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
   if(!state.vendor)unsubs.push(fb.watchRoster(function(list){state.roster=list;state.rosterLoaded=true;renderData();},onWatchErr));
   if(state.admin){

@@ -518,3 +518,37 @@ export async function sendAbsence(o) {
   }
   audit('absence', null, null, prenom + ' ' + nom, absDuree(o.from, o.to));
 }
+
+/* ---------- Hall of Fame + profils ---------- */
+export function watchProfiles(cb, onErr) {
+  return onSnapshot(collection(db, 'profiles'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export function watchFame(cb, onErr) {
+  return onSnapshot(collection(db, 'fame'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function setMyPhoto(photo) {
+  if (typeof photo !== 'string' || !/^data:image\/jpeg;base64,/.test(photo) || photo.length > 90000) bad('Photo invalide.');
+  await setDoc(doc(db, 'profiles', auth.currentUser.uid), { name: me.displayName, photo, ts: Date.now() });
+}
+export async function removeMyPhoto() {
+  await deleteDoc(doc(db, 'profiles', auth.currentUser.uid));
+}
+export async function setEotw(week, who, note, factures) {
+  const nf = Math.floor(Number(factures));
+  if (!(nf >= 0 && nf <= 100000)) bad('Nombre de factures invalide.');
+  if (!/^\d{4}-W\d{2}$/.test(String(week))) bad('Semaine invalide.');
+  who = cleanStr(who, 60, 'Nom');
+  note = String(note || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  await setDoc(doc(db, 'fame', 'eotw-' + week), { kind: 'eotw', week, who, note, factures: nf, ts: Date.now(), by: auth.currentUser.uid });
+  audit('add', null, week, who, 'Employé de la semaine');
+}
+export async function addRecord(o) {
+  const title = cleanStr(o.title, 80, 'Titre'), value = cleanStr(o.value, 80, 'Record'), who = cleanStr(o.who, 60, 'Nom');
+  const note = String(o.note || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  await setDoc(doc(db, 'fame', uid()), { kind: 'record', title, value, who, note, ts: Date.now(), by: auth.currentUser.uid });
+  audit('add', null, null, title + ' : ' + who, 'Hall of Fame');
+}
+export async function deleteFame(f) {
+  await deleteDoc(doc(db, 'fame', f.id));
+  audit('remove', null, null, f.kind === 'eotw' ? f.who : f.title + ' : ' + f.who, 'Hall of Fame');
+}
