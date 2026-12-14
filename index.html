@@ -795,8 +795,8 @@ function invoiceHtml(c,wt,wr,E,now){
   '<div class="tot"><div><span>Total</span><b>'+E(money(tot))+'</b></div></div>'+
   '<div class="foot"><span>Umami Restaurant</span><span>Édité le '+E(now)+'</span></div></body></html>';
 }
-function exportReport(mode){
-  var c=cur();if(!c||state.status!=='ready')return;
+function exportReport(mode,cid){
+  var c=cid?CBY[cid]:cur();if(!c||state.status!=='ready')return;
   var loaded=state.loaded[c.id]&&(c.id!=='lsevent'||state.rosterLoaded);
   if(!loaded){toast('Les données sont en cours de chargement.',true);return;}
   var E=function(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');};
@@ -1481,12 +1481,23 @@ function renderRecap(){
   if(state.tab!=='recap')return;
   var sec=$('#recap');sec.style.setProperty('--brand','#dcae52');
   var w=isoWeek(state.monday),inner=$('#rcBandIn');inner.textContent='';
-  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Récap de la semaine '+w.week}),h('p',{text:'Ce que chaque serveur a récupéré cette semaine : tickets et jetons (Déclaration ticket + Marlowe) et heures de service, avec ce qu’on doit lui verser.'})));
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Récap de la semaine '+w.week}),h('p',{text:'Les montants à facturer aux entreprises (avec export et facture), et ce que chaque serveur a récupéré : tickets, jetons et heures de service.'})));
   var list=recapData(),sum=function(k){return list.reduce(function(a,p){return a+p[k];},0);};
   var body=$('#rcBody');body.textContent='';
   var tile=function(l,v,sub,cls){return h('div',{class:'tile'+(cls?' '+cls:'')},h('small',{text:l}),h('b',{text:v}),sub?h('span',{class:'dim',text:sub}):null);};
+  var cos=['marlowe','lsevent','dot'].map(function(id){return {c:CBY[id],t:totals(id)};}),gm=0,gt=0;
+  cos.forEach(function(x){gm+=x.t.menus;gt+=x.t.total;});
+  var crow=cos.map(function(x){
+    return h('tr',{},h('td',{class:'l'},h('span',{style:'display:inline-flex;align-items:center;gap:10px'},h('img',{src:x.c.logo,alt:'',style:'width:30px;height:30px;object-fit:contain'}),h('b',{text:x.c.name}))),
+      h('td',{text:nf.format(x.t.menus)}),h('td',{class:'money'+(x.t.total?'':' zero'),text:money(x.t.total)}),
+      h('td',{},h('div',{style:'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'},
+        h('button',{class:'btn ghost',type:'button',dataset:{fk:'rc-exp-'+x.c.id},onclick:function(){exportReport('recap',x.c.id);}},'Exporter en image'),
+        h('button',{class:'btn',type:'button',dataset:{fk:'rc-inv-'+x.c.id},onclick:function(){exportReport('invoice',x.c.id);}},'Éditer la facture'))));});
+  body.append(h('h3',{class:'avh',text:'Facturation aux entreprises'}),
+    h('div',{class:'tablewrap'},h('table',{class:'grid'},h('thead',{},h('tr',{},th('Entreprise'),th('Menus'),th('Total à régler'),th(''))),h('tbody',{},crow),
+      h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:nf.format(gm)}),h('td',{text:money(gt)}),h('td'))))));
   body.append(
-    h('h3',{class:'avh',text:'Compta de la semaine'}),
+    h('h3',{class:'avh',text:'Compta des serveurs'}),
     h('div',{class:'avsyn'},
       tile('Tickets et jetons',nf.format(sum('cnt')),sum('tk')+' tickets · '+sum('mj')+' jetons Marlowe'),
       tile('Montant tickets et jetons',money(sum('cntAmt')),PAY+' $ l’unité'),
