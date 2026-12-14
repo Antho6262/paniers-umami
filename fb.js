@@ -485,7 +485,7 @@ export async function setAbsUrl(url) {
   await setDoc(doc(db, 'meta', 'absences'), { url });
   audit('discord-config', null, null, '', 'salon Discord des absences configuré');
 }
-const mdEsc = (t) => String(t || '').replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
+const absEsc = (t) => String(t || '').replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
 const dayFr = (iso, withYear, withMonth) => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: withMonth === false ? undefined : 'long', year: withYear ? 'numeric' : undefined });
 export function absDuree(from, to) {
   const n = Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) + 1;
@@ -494,7 +494,7 @@ export function absDuree(from, to) {
   return txt + ' (' + n + ' jour' + (n > 1 ? 's' : '') + ')';
 }
 export function absText(o) {
-  return ['**Nom :** ' + mdEsc(o.nom), '**Prénom :** ' + mdEsc(o.prenom), '**Durée de l’absence :** ' + absDuree(o.from, o.to),
+  return ['**Nom :** ' + absEsc(o.nom), '**Prénom :** ' + absEsc(o.prenom), '**Durée de l’absence :** ' + absDuree(o.from, o.to),
     'Merci de votre coopération.', '',
     '⚠️ **Attention à votre absence dans l’entreprise : des postes sont à pourvoir. Soyez vigilant, la RH peut procéder à des licenciements si la durée est trop longue**.'].join('\n');
 }
