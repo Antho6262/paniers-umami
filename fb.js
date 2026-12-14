@@ -474,3 +474,47 @@ export async function importAvent(list) {
   await b.commit();
   audit('add', 'avent', null, list.length + ' clients', 'Import du suivi clients');
 }
+
+/* ---------- Absences ---------- */
+export async function getAbsUrl() {
+  try { const s = await getDoc(doc(db, 'meta', 'absences')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setAbsUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'absences'), { url });
+  audit('discord-config', null, null, '', 'salon Discord des absences configuré');
+}
+const mdEsc = (t) => String(t || '').replace(/[*_~`|>\\]/g, '\\$&').replace(/@/g, '@\u200b');
+const dayFr = (iso, withYear, withMonth) => new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: withMonth === false ? undefined : 'long', year: withYear ? 'numeric' : undefined });
+export function absDuree(from, to) {
+  const n = Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) + 1;
+  const txt = from === to ? 'le ' + dayFr(from, true)
+    : 'du ' + dayFr(from, from.slice(0, 4) !== to.slice(0, 4), from.slice(0, 7) !== to.slice(0, 7) || from.slice(0, 4) !== to.slice(0, 4)) + ' au ' + dayFr(to, true);
+  return txt + ' (' + n + ' jour' + (n > 1 ? 's' : '') + ')';
+}
+export function absText(o) {
+  return ['**Nom :** ' + mdEsc(o.nom), '**Prénom :** ' + mdEsc(o.prenom), '**Durée de l’absence :** ' + absDuree(o.from, o.to),
+    'Merci de votre coopération.', '',
+    '⚠️ **Attention à votre absence dans l’entreprise : des postes sont à pourvoir. Soyez vigilant, la RH peut procéder à des licenciements si la durée est trop longue**.'].join('\n');
+}
+export async function sendAbsence(o) {
+  const nom = cleanStr(o.nom, 60, 'Nom'), prenom = cleanStr(o.prenom, 60, 'Prénom');
+  const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d));
+  if (!ok(o.from) || !ok(o.to)) bad('Choisis les dates de début et de fin.');
+  if (o.to < o.from) bad('La date de fin est avant la date de début.');
+  if ((Date.parse(o.to) - Date.parse(o.from)) / 86400000 > 365) bad('Durée trop longue.');
+  const url = await getAbsUrl();
+  if (!url) throw new Error('Le salon Discord des absences n’est pas encore configuré. Demande à un admin.');
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Absences Umami', content: absText({ nom, prenom, from: o.from, to: o.to }), allowed_mentions: { parse: [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+  audit('absence', null, null, prenom + ' ' + nom, absDuree(o.from, o.to));
+}

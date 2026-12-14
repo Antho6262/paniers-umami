@@ -126,30 +126,42 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
       <div class="avatar" id="avatar" aria-hidden="true">·</div>
       <span id="whoName">Connecté</span>
       <span class="role" id="whoRole">Équipe</span>
-      <span id="adminNav" class="adminnav"></span>
       <button class="iconbtn" id="lockBtn" type="button" title="Se déconnecter">Déconnexion</button>
     </div>
   </div>
 </header>
 
 <main id="app" hidden>
-<!-- ===== Onglets entreprises ===== -->
+<!-- ===== Menu latéral ===== -->
 <style>
-.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px;padding:16px 0 10px}
-.tab{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--mute);text-align:left;position:relative;min-width:0}
-.tab img,.tab .mono{width:42px;height:42px;object-fit:contain;flex:none}
-.tab .mono{display:grid;place-items:center;border-radius:10px;background:#2a3340;color:#cfe0f3;font:800 14px var(--display);letter-spacing:.06em}
-.tab b{display:block;color:var(--paper);font-weight:600;white-space:normal;line-height:1.15}
-.tab small{font-variant-numeric:tabular-nums;font-size:13px}
-.tab[aria-selected="true"]{background:var(--panel-2);color:var(--paper)}
-.tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--brand,var(--red));border-radius:0 0 14px 14px}
-.tab:hover{color:var(--paper)}
-.adminnav{display:inline-flex;gap:4px}.adminnav .iconbtn[aria-current=page]{color:var(--gold);background:var(--panel-2)}
-.tab.journal .mono{background:#3a1f1a;color:var(--gold)}
+#app{display:grid;grid-template-columns:250px minmax(0,1fr);align-items:start}
+#app>*:not(#side){grid-column:2}
+#app.solo{grid-template-columns:minmax(0,1fr)}
+#app.solo>*:not(#side){grid-column:1}
+#side{grid-column:1;grid-row:1/span 30;position:sticky;top:12px;margin:16px 0 16px 16px;padding:8px 8px 12px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(7px);max-height:calc(100vh - 24px);overflow:auto}
+.tabs{display:flex;flex-direction:column;gap:2px}
+.navt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);padding:14px 10px 6px}
+.navt:first-child{padding-top:6px}
+.tab{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--mute);text-align:left;position:relative;min-width:0;width:100%}
+.tab img,.tab .mono{width:30px;height:30px;object-fit:contain;flex:none}
+.tab .mono{display:grid;place-items:center;border-radius:8px;background:#2a3340;color:#cfe0f3;font:800 11px var(--display);letter-spacing:.04em}
+.tab b{display:block;color:var(--paper);font-weight:600;white-space:normal;line-height:1.15;font-size:14px}
+.tab small{font-variant-numeric:tabular-nums;font-size:12px}
+.tab[aria-selected="true"]{background:var(--panel-2);color:var(--paper);border-color:var(--line)}
+.tab[aria-selected="true"]::before{content:"";position:absolute;left:-9px;top:8px;bottom:8px;width:3px;background:var(--brand,var(--red));border-radius:3px}
+.tab:hover{color:var(--paper);background:var(--panel-2)}
+.tab.adm .mono{background:#3a1f1a;color:var(--gold)}
+@media (max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  #app>*:not(#side){grid-column:1}
+  #side{grid-column:1;grid-row:auto;position:static;margin:12px 16px 0;max-height:none}
+  .tabs{flex-direction:row;flex-wrap:wrap;gap:6px}
+  .navt{width:100%;padding:8px 4px 2px}
+  .tab{width:auto;flex:1 1 200px}
+  .tab[aria-selected="true"]::before{display:none}
+}
 </style>
-<div class="wrap">
-  <div class="tabs" role="tablist" id="tabs" aria-label="Entreprises"></div>
-</div>
+<aside id="side"><nav class="tabs" role="tablist" id="tabs" aria-label="Menu"></nav></aside>
 
 <!-- ===== Barre de semaine ===== -->
 <style>
@@ -326,6 +338,17 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
     <p>Ton compte est bien créé. Ton espace vendeur arrive bientôt sur le site.</p>
   </div></div>
 </section>
+<style>
+.abprev{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#2b2520;color:#e8e2da;font:14px/1.55 var(--body,inherit)}
+.abprev.empty{color:var(--mute);font-style:italic;background:var(--panel-2)}
+</style>
+<section id="absences" class="company" hidden>
+  <div class="band"><div class="wrap" id="abBandIn"></div></div>
+  <div class="wrap">
+    <div id="abHow"></div>
+    <div id="abBody"></div>
+  </div>
+</section>
 <section id="advent" class="company" hidden>
   <div class="band"><div class="wrap" id="avBandIn"></div></div>
   <div class="wrap">
@@ -369,6 +392,15 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
         <button class="btn primary" type="submit" id="dcBtn">Enregistrer</button>
       </div>
       <p class="hint" id="dcState" role="status"></p>
+    </form>
+    <form class="addform teamform" id="abForm" autocomplete="off">
+      <h3>Salon Discord des absences</h3>
+      <p class="sub">Colle le lien du webhook du salon où arrivent les absences.</p>
+      <div class="fields">
+        <div class="field wide"><label for="abUrl">Lien du webhook</label><input id="abUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false"></div>
+        <button class="btn primary" type="submit" id="abBtnSave">Enregistrer</button>
+      </div>
+      <p class="hint" id="abState" role="status"></p>
     </form>
     <form class="addform teamform" id="userForm" autocomplete="off">
       <h3>Nouveau compte</h3>
@@ -637,24 +669,28 @@ function renderTop(){
   $('#wtLabel').textContent='Total semaine '+w.week;
   $('#wtValue').textContent=money(tot);
 }
+function tabSub(c){return c.mode==='resa'?(state.rows.resa.length?state.rows.resa.length+' réservation'+(state.rows.resa.length>1?'s':''):'Réserver'):c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total);}
 function renderTabs(){
   var box=$('#tabs'),a0=document.activeElement,fk0=a0&&a0.dataset?a0.dataset.fk:null;box.textContent='';
   setTimeout(function(){if(fk0){var n=box.querySelector('[data-fk="'+fk0+'"]');if(n&&document.activeElement!==n&&(!document.activeElement||document.activeElement===document.body))n.focus();}},0);
-  if(!state.vendor)COMPANIES.forEach(function(c){
-    var on=state.tab===c.hash;
-    box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':on?'true':'false',style:'--brand:'+c.brand,dataset:{fk:'tab-'+c.id},onclick:function(){go(c.hash);}},
-      c.logo?h('img',{src:c.logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:c.mono}),
-      h('div',{},h('b',{text:c.name}),h('small',{text:c.mode==='resa'?(state.rows.resa.length?state.rows.resa.length+' réservation'+(state.rows.resa.length>1?'s':''):'Réserver'):c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total)}))));
-  });
-  var avd=advToday();
-  box.append(h('button',{class:'tab',role:'tab',type:'button','aria-selected':state.tab==='avent'?'true':'false',style:'--brand:#d9a441',dataset:{fk:'tab-avent'},onclick:function(){go('avent');}},
-    h('img',{src:'logo-umami.png',alt:''}),h('div',{},h('b',{text:'Calendrier de l’avent'}),h('small',{text:avd?'Case du jour : '+avd:'24 cases'}))));
-  var an=$('#adminNav');an.textContent='';
-  if(state.admin){
-    [['equipe','Équipe'],['journal','Journal']].forEach(function(x){
-      an.append(h('button',{class:'iconbtn',type:'button',dataset:{fk:'nav-'+x[0]},'aria-current':state.tab===x[0]?'page':null,onclick:function(){go(x[0]);}},x[1]));
-    });
+  function item(sel,fk,brand,logo,mono,name,sub,fn,cls){
+    return h('button',{class:'tab'+(cls?' '+cls:''),role:'tab',type:'button','aria-selected':sel?'true':'false',style:'--brand:'+brand,dataset:{fk:fk},onclick:fn},
+      logo?h('img',{src:logo,alt:''}):h('div',{class:'mono','aria-hidden':'true',text:mono}),
+      h('div',{},h('b',{text:name}),sub?h('small',{text:sub}):null));
   }
+  function coItem(id){
+    var c=CBY[id],on=state.tab===c.hash;
+    return item(on,'tab-'+c.id,c.brand,c.logo,c.mono,c.name,tabSub(c),function(){go(c.hash);});
+  }
+  var avd=advToday();
+  var groups=[
+    ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
+    ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
+    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');})]],
+    ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
+  ];
+  if(state.admin)groups.push(['Administration',[['equipe','Équipe','ÉQ'],['journal','Journal','JR']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
+  groups.forEach(function(g){box.append(h('div',{class:'navt',text:g[0]}));g[1].forEach(function(n){box.append(n);});});
 }
 function renderWeek(){
   var w=isoWeek(state.monday),sun=addDays(state.monday,6);
@@ -671,7 +707,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
+    var ok=hash==='avent'||hash==='absences'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -679,11 +715,12 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent';
-  var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#tabs').hidden=isV;
-  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#weekbar').hidden=true;return;}
-  $('#panel').hidden=isJ||isT||isA;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#weekbar').hidden=isJ||isT||isA;
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences';
+  var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#side').hidden=isV;$('#app').classList.toggle('solo',isV);
+  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#weekbar').hidden=true;return;}
+  $('#panel').hidden=isJ||isT||isA||isB;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB;
   if(isA){renderAdvent();return;}
+  if(isB){renderAbsences();return;}
   if(isJ){loadAudit();return;}
   if(isT){loadUsers();return;}
   var panel=$('#panel');panel.style.setProperty('--brand',c.brand);panel.style.setProperty('--on-brand',c.on);
@@ -923,7 +960,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences')return;
   renderTiles();renderTable();
 }
 function tile(label,value,sub,main){return h('div',{class:'tile'+(main?' main':'')},h('small',{text:label}),h('b',{text:value}),h('span',{text:sub||' '}));}
@@ -1256,7 +1293,7 @@ function dotTable(rows){
 }
 
 /* ---------- Rendu : journal ---------- */
-var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de',discord:'a envoyé des tickets sur Discord','discord-config':'a configuré le salon Discord'};
+var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de',discord:'a envoyé des tickets sur Discord','discord-config':'a configuré le salon Discord',absence:'a déclaré une absence :'};
 function loadAudit(){renderJournal();}
 function renderJournal(){
   var box=$('#logList'),items=state.journal;box.textContent='';
@@ -1379,6 +1416,42 @@ function renderAdvent(){
 }
 function renderAventData(){if(state.tab==='avent'&&AV.sub==='clients')advTable();}
 
+/* ---------- Absences ---------- */
+var AB={nom:'',prenom:'',from:'',to:''};
+function absMsg(){
+  if(!clean(AB.nom)||!clean(AB.prenom)||!AB.from)return '';
+  try{return fb.absText({nom:clean(AB.nom),prenom:clean(AB.prenom),from:AB.from,to:AB.to||AB.from});}catch(e){return '';}
+}
+function renderAbsences(){
+  var sec=$('#absences');sec.style.setProperty('--brand','#c9a35a');
+  var inner=$('#abBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Absences'}),h('p',{text:'Tu es absent(e) ? Déclare-le ici : ton message part sur Discord, mis en forme pour la direction.'}),
+    h('div',{class:'rules'},['Nom, prénom et dates','Envoi sur Discord'].map(function(r){return h('span',{class:'pill',text:r});}))));
+  var how=$('#abHow');how.textContent='';
+  how.append(h('details',{class:'how'},h('summary',{text:'Comment ça marche'}),h('div',{class:'howbody'},h('ol',{},[
+    'Écris ton nom et ton prénom.','Choisis le premier et le dernier jour de ton absence (un seul jour : laisse « Au » vide).','Vérifie l’aperçu, puis envoie : le message arrive tout de suite dans le salon Discord.'].map(function(t){return h('li',{text:t});})))));
+  var body=$('#abBody');body.textContent='';
+  var prev=h('pre',{class:'abprev',id:'abPrev'});
+  var upd=function(){var m=absMsg();prev.textContent='';prev.classList.toggle('empty',!m);if(!m){prev.textContent='L’aperçu du message apparaît ici dès que le nom, le prénom et la date de début sont remplis.';return;}m.split('**').forEach(function(t,i){if(!t)return;if(i%2)prev.append(h('b',{text:t}));else prev.append(document.createTextNode(t));});};
+  var f=function(id,label,type,key,extra){return h('div',{class:'field'},h('label',{for:id,text:label}),h('input',Object.assign({type:type,id:id,value:AB[key],oninput:function(e){AB[key]=e.target.value;upd();}},extra||{})));};
+  var today=parisDay();
+  var form=h('form',{class:'addform',autocomplete:'off',onsubmit:function(e){
+    e.preventDefault();var b=$('#abSend');
+    if(!clean(AB.nom)||!clean(AB.prenom)){toast('Écris ton nom et ton prénom.',true);return;}
+    if(!AB.from){toast('Choisis la date de début.',true);return;}
+    b.disabled=true;
+    run(function(){return fb.sendAbsence({nom:clean(AB.nom),prenom:clean(AB.prenom),from:AB.from,to:AB.to||AB.from});}).then(function(ok){
+      b.disabled=false;
+      if(ok){toast('Absence envoyée sur Discord.');AB.from='';AB.to='';renderAbsences();}
+    });
+  }},
+    h('h3',{text:'Déclarer une absence'}),
+    h('div',{class:'fields'},f('abNom','Nom','text','nom',{maxlength:'60'}),f('abPre','Prénom','text','prenom',{maxlength:'60'}),f('abFrom','Du','date','from',{min:today}),f('abTo','Au','date','to',{min:today})),
+    h('div',{class:'field wide'},h('span',{class:'lab',text:'Aperçu du message Discord'}),prev),
+    h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'abSend'},'Envoyer sur Discord')));
+  body.append(form);upd();
+}
+
 /* ---------- Équipe ---------- */
 function loadUsers(){renderTeam();}
 function activeAdmins(){return state.users.filter(function(u){return u.role==='admin'&&u.active;}).length;}
@@ -1393,6 +1466,7 @@ function renderRoleChips(){
   });
 }
 function loadDiscordBox(){
+  fb.getAbsUrl().then(function(u){$('#abUrl').value=u||'';$('#abState').textContent=u?'Salon configuré.':'Pas encore configuré : les absences ne partiront pas.';});
   fb.getDiscordCfg().then(function(c){$('#dcUrl').value=c.url||'';$('#dcRole').value=c.role||'';$('#dcState').textContent=c.url?(c.role?'Salon configuré, ping @employés actif.':'Salon configuré, mais sans ID de rôle : aucun ping.'):'Pas encore configuré : aucun message ne part sur Discord.';});
 }
 function renderTeam(){
@@ -1428,6 +1502,10 @@ $('#dcForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#dcBtn');b.disabled=true;
   run(function(){return fb.setDiscord($('#dcUrl').value,$('#dcRole').value);}).then(function(ok){if(ok){toast('Salon Discord enregistré.');loadDiscordBox();}b.disabled=false;});
 });
+$('#abForm').addEventListener('submit',function(e){
+  e.preventDefault();var b=$('#abBtnSave');b.disabled=true;
+  run(function(){return fb.setAbsUrl($('#abUrl').value);}).then(function(ok){if(ok){toast('Salon des absences enregistré.');loadDiscordBox();}b.disabled=false;});
+});
 $('#userForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#uBtn');b.disabled=true;
   run(function(){return fb.createUser({displayName:$('#uName').value,username:$('#uUser').value,idu:$('#uIdu').value,password:$('#uPass').value,role:state.uRole});}).then(function(ok){
@@ -1455,7 +1533,7 @@ function enter(u){
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?'vendeur':(hs==='avent'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
   if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
   if(!state.vendor)unsubs.push(fb.watchRoster(function(list){state.roster=list;state.rosterLoaded=true;renderData();},onWatchErr));
