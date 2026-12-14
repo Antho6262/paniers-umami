@@ -483,7 +483,7 @@ function h(tag,attrs){
     else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);
     else if(k==='dataset'){for(var d in v)e.dataset[d]=v[d];}
     else e.setAttribute(k,v===true?'':v);}
-  (function add(list){for(i=0;i<list.length;i++){var c=list[i];if(c==null||c===false)continue;
+  (function add(list){for(var i=0;i<list.length;i++){var c=list[i];if(c==null||c===false)continue;
     if(Array.isArray(c))add(c);else e.append(c.nodeType?c:document.createTextNode(String(c)));}})(kids);
   return e;
 }
