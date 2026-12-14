@@ -543,7 +543,7 @@ export async function setEotw(week, who, note, factures) {
   audit('add', null, week, who, 'Employé de la semaine');
 }
 export async function addRecord(o) {
-  const title = cleanStr(o.title, 80, 'Titre'), value = cleanStr(o.value, 80, 'Record'), who = cleanStr(o.who, 60, 'Nom');
+  const title = cleanStr(o.title, 80, 'Titre'), value = cleanStr(o.value, 80, 'Record'), who = cleanStr(o.who, 200, 'Nom');
   const note = String(o.note || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
   await setDoc(doc(db, 'fame', uid()), { kind: 'record', title, value, who, note, ts: Date.now(), by: auth.currentUser.uid });
   audit('add', null, null, title + ' : ' + who, 'Hall of Fame');

@@ -1395,7 +1395,7 @@ function renderFame(){
       h('div',{class:'fields'},
         h('div',{class:'field'},h('label',{for:'frCat',text:'Catégorie'}),h('select',{id:'frCat'},FAME_CATS.map(function(c){return h('option',{value:c,text:c});}))),
         h('div',{class:'field wide'},h('label',{for:'frVal',text:'Record'}),h('input',{type:'text',id:'frVal',maxlength:'80',placeholder:'1 386 775 $ ou 12 semaines consécutives'})),
-        h('div',{class:'field wide'},h('label',{for:'frWho',text:'Par'}),h('input',{type:'text',id:'frWho',maxlength:'60',list:'frNames'})),
+        h('div',{class:'field wide'},h('label',{for:'frWho',text:'Par'}),h('input',{type:'text',id:'frWho',maxlength:'200',placeholder:'Un ou plusieurs noms, séparés par une virgule'})),
         h('div',{class:'field wide'},h('label',{for:'frNote',text:'Note (facultatif)'}),h('input',{type:'text',id:'frNote',maxlength:'300',placeholder:'Nouveau record'}))),
       h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'frSave'},'Ajouter')));
     ad.append(names,h('details',{class:'how',id:'frAdm'},h('summary',{text:'Administration du Hall of Fame'}),h('div',{class:'howbody',style:'display:grid;gap:12px'},f1,f2)));
@@ -1426,7 +1426,7 @@ function renderFameData(){
   FAME_CATS.forEach(function(cat){
     var l=state.fame.filter(function(f){return f.kind==='record'&&f.title===cat;}).sort(function(a,b){return b.ts-a.ts;});
     g.append(h('div',{class:'frcard',dataset:{fk:'cat-'+cat}},h('h3',{text:cat}),
-      l.length?l.map(function(f){return h('div',{class:'frrow'},face(f.who),h('div',{class:'t'},h('b',{text:f.value}),h('small',{text:'par '+f.who+(f.note?' · '+f.note:'')})),state.admin?delBtn('fr-del-'+f.id,'Supprimer',function(){run(function(){return fb.deleteFame(f);});}):null);}):h('p',{class:'dim',text:'Aucun record pour le moment.'})));
+      l.length?l.map(function(f){return h('div',{class:'frrow'},h('div',{style:'display:flex'},f.who.split(',').map(clean).filter(Boolean).map(function(n,i){var fc=face(n);if(i)fc.style.marginLeft='-14px';return fc;})),h('div',{class:'t'},h('b',{text:f.value}),h('small',{text:'par '+f.who.split(',').map(clean).filter(Boolean).join(', ')+(f.note?' · '+f.note:'')})),state.admin?delBtn('fr-del-'+f.id,'Supprimer',function(){run(function(){return fb.deleteFame(f);});}):null);}):h('p',{class:'dim',text:'Aucun record pour le moment.'})));
   });
   box.append(g);
 }
