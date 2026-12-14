@@ -475,6 +475,41 @@ export async function importAvent(list) {
   audit('add', 'avent', null, list.length + ' clients', 'Import du suivi clients');
 }
 
+/* ---------- Démission ---------- */
+export async function getDemUrl() {
+  try { const s = await getDoc(doc(db, 'meta', 'demission')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setDemUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'demission'), { url });
+  audit('discord-config', null, null, '', 'salon Discord des démissions configuré');
+}
+export function demText(o) {
+  const l = ['**Nom :** ' + absEsc(o.nom), '**Prénom :** ' + absEsc(o.prenom), '**Date de départ :** ' + dayFr(o.date, true)];
+  if (o.motif) l.push('**Motif :** ' + absEsc(o.motif));
+  l.push('', 'Merci pour votre travail au sein d’Umami Restaurant.');
+  return l.join('\n');
+}
+export async function sendDemission(o) {
+  const nom = cleanStr(o.nom, 60, 'Nom'), prenom = cleanStr(o.prenom, 60, 'Prénom');
+  const motif = String(o.motif || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || isNaN(Date.parse(o.date))) bad('Choisis la date de départ.');
+  const url = await getDemUrl();
+  if (!url) throw new Error('Le salon Discord des démissions n’est pas encore configuré. Demande à un admin.');
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Démissions Umami', content: demText({ nom, prenom, date: o.date, motif }), allowed_mentions: { parse: [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+  audit('demission', null, null, prenom + ' ' + nom, 'départ le ' + dayFr(o.date, true));
+}
+
 /* ---------- Absences ---------- */
 export async function getAbsUrl() {
   try { const s = await getDoc(doc(db, 'meta', 'absences')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }

@@ -342,6 +342,13 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 .abprev{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#2b2520;color:#e8e2da;font:14px/1.55 var(--body,inherit)}
 .abprev.empty{color:var(--mute);font-style:italic;background:var(--panel-2)}
 </style>
+<section id="demission" class="company" hidden>
+  <div class="band"><div class="wrap" id="dmBandIn"></div></div>
+  <div class="wrap">
+    <div id="dmHow"></div>
+    <div id="dmBody"></div>
+  </div>
+</section>
 <section id="absences" class="company" hidden>
   <div class="band"><div class="wrap" id="abBandIn"></div></div>
   <div class="wrap">
@@ -423,6 +430,15 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
         <button class="btn primary" type="submit" id="dcBtn">Enregistrer</button>
       </div>
       <p class="hint" id="dcState" role="status"></p>
+    </form>
+    <form class="addform teamform" id="dmForm" autocomplete="off">
+      <h3>Salon Discord des démissions</h3>
+      <p class="sub">Colle le lien du webhook du salon où arrivent les démissions.</p>
+      <div class="fields">
+        <div class="field wide"><label for="dmUrl">Lien du webhook</label><input id="dmUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false"></div>
+        <button class="btn primary" type="submit" id="dmBtnSave">Enregistrer</button>
+      </div>
+      <p class="hint" id="dmState" role="status"></p>
     </form>
     <form class="addform teamform" id="abForm" autocomplete="off">
       <h3>Salon Discord des absences</h3>
@@ -723,7 +739,7 @@ function renderTabs(){
   var groups=[
     ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
     ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
-    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');})]],
+    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');}),item(state.tab==='demission','tab-dem','#c9a35a','logo-umami.png','','Démission','Déclarer un départ',function(){go('demission');})]],
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
   ];
   if(state.admin)groups.push(['Administration',[['recap','Récap semaine','RC'],['equipe','Équipe','ÉQ'],['journal','Journal','JR'],['parametres','Paramètres','PA']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
@@ -744,7 +760,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
+    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||hash==='demission'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -752,13 +768,14 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame';
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission';
   var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#side').hidden=isV;$('#app').classList.toggle('solo',isV);
-  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#fame').hidden=true;$('#weekbar').hidden=true;return;}
-  $('#fame').hidden=!isF;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF;
+  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#fame').hidden=true;$('#demission').hidden=true;$('#weekbar').hidden=true;return;}
+  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
   if(isF){renderFame();return;}
+  if(isD){renderDemission();return;}
   if(isS){loadDiscordBox();return;}
   if(isR){renderRecap();return;}
   if(isJ){loadAudit();return;}
@@ -1000,7 +1017,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission')return;
   if(state.tab==='recap'){renderRecap();return;}
   renderTiles();renderTable();
 }
@@ -1334,7 +1351,7 @@ function dotTable(rows){
 }
 
 /* ---------- Rendu : journal ---------- */
-var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de',discord:'a envoyé des tickets sur Discord','discord-config':'a configuré le salon Discord',absence:'a déclaré une absence :'};
+var VERB={add:'a ajouté',tokens:'a modifié les jetons de',menu:'a changé le menu de',day:'a mis à jour les jours de',remove:'a retiré',login:'s’est connecté(e)',password:'a changé son mot de passe','user-add':'a créé le compte de','user-edit':'a modifié le compte de',discord:'a envoyé des tickets sur Discord','discord-config':'a configuré le salon Discord',absence:'a déclaré une absence :',demission:'a déclaré sa démission :'};
 function loadAudit(){renderJournal();}
 function renderJournal(){
   var box=$('#logList'),items=state.journal;box.textContent='';
@@ -1577,6 +1594,41 @@ function renderAbsences(){
   body.append(form);upd();
 }
 
+var DM={nom:'',prenom:'',date:'',motif:''};
+function dmMsg(){
+  if(!clean(DM.nom)||!clean(DM.prenom)||!DM.date)return '';
+  try{return fb.demText({nom:clean(DM.nom),prenom:clean(DM.prenom),date:DM.date,motif:clean(DM.motif)});}catch(e){return '';}
+}
+function renderDemission(){
+  var sec=$('#demission');sec.style.setProperty('--brand','#c9a35a');
+  var inner=$('#dmBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Démission'}),h('p',{text:'Tu quittes l’entreprise ? Déclare ta démission ici : ton message part sur Discord, mis en forme pour la direction.'}),
+    h('div',{class:'rules'},['Nom, prénom et date de départ','Envoi sur Discord'].map(function(r){return h('span',{class:'pill',text:r});}))));
+  var how=$('#dmHow');how.textContent='';
+  how.append(h('details',{class:'how'},h('summary',{text:'Comment ça marche'}),h('div',{class:'howbody'},h('ol',{},[
+    'Écris ton nom et ton prénom.','Choisis ta date de départ et, si tu veux, écris le motif.','Vérifie l’aperçu, puis envoie : le message arrive tout de suite dans le salon Discord.'].map(function(t){return h('li',{text:t});})))));
+  var body=$('#dmBody');body.textContent='';
+  var prev=h('pre',{class:'abprev',id:'dmPrev'});
+  var upd=function(){var m=dmMsg();prev.textContent='';prev.classList.toggle('empty',!m);if(!m){prev.textContent='L’aperçu du message apparaît ici dès que le nom, le prénom et la date de départ sont remplis.';return;}m.split('**').forEach(function(t,i){if(!t)return;if(i%2)prev.append(h('b',{text:t}));else prev.append(document.createTextNode(t));});};
+  var f=function(id,label,type,key,extra,cls){return h('div',{class:cls||'field'},h('label',{for:id,text:label}),h('input',Object.assign({type:type,id:id,value:DM[key],oninput:function(e){DM[key]=e.target.value;upd();}},extra||{})));};
+  var form=h('form',{class:'addform',autocomplete:'off',onsubmit:function(e){
+    e.preventDefault();var b=$('#dmSend');
+    if(!clean(DM.nom)||!clean(DM.prenom)){toast('Écris ton nom et ton prénom.',true);return;}
+    if(!DM.date){toast('Choisis la date de départ.',true);return;}
+    b.disabled=true;
+    run(function(){return fb.sendDemission({nom:clean(DM.nom),prenom:clean(DM.prenom),date:DM.date,motif:clean(DM.motif)});}).then(function(ok){
+      b.disabled=false;
+      if(ok){toast('Démission envoyée sur Discord.');DM.date='';DM.motif='';renderDemission();}
+    });
+  }},
+    h('h3',{text:'Déclarer ma démission'}),
+    h('div',{class:'fields'},f('dmNom','Nom','text','nom',{maxlength:'60'}),f('dmPre','Prénom','text','prenom',{maxlength:'60'}),f('dmDate','Date de départ','date','date',{min:parisDay()})),
+    h('div',{class:'fields'},f('dmMotif','Motif (facultatif)','text','motif',{maxlength:'500'},'field wide')),
+    h('div',{class:'field wide'},h('span',{class:'lab',text:'Aperçu du message Discord'}),prev),
+    h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'dmSend'},'Envoyer sur Discord')));
+  body.append(form);upd();
+}
+
 /* ---------- Récap de la semaine (admins) ---------- */
 function recapData(){
   var map={};
@@ -1637,6 +1689,7 @@ function renderRoleChips(){
   });
 }
 function loadDiscordBox(){
+  fb.getDemUrl().then(function(u){$('#dmUrl').value=u||'';$('#dmState').textContent=u?'Salon configuré.':'Pas encore configuré : les démissions ne partiront pas.';});
   fb.getAbsUrl().then(function(u){$('#abUrl').value=u||'';$('#abState').textContent=u?'Salon configuré.':'Pas encore configuré : les absences ne partiront pas.';});
   fb.getDiscordCfg().then(function(c){$('#dcUrl').value=c.url||'';$('#dcRole').value=c.role||'';$('#dcState').textContent=c.url?(c.role?'Salon configuré, ping @employés actif.':'Salon configuré, mais sans ID de rôle : aucun ping.'):'Pas encore configuré : aucun message ne part sur Discord.';});
 }
@@ -1672,6 +1725,10 @@ $('#dcForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#dcBtn');b.disabled=true;
   run(function(){return fb.setDiscord($('#dcUrl').value,$('#dcRole').value);}).then(function(ok){if(ok){toast('Salon Discord enregistré.');loadDiscordBox();}b.disabled=false;});
 });
+$('#dmForm').addEventListener('submit',function(e){
+  e.preventDefault();var b=$('#dmBtnSave');b.disabled=true;
+  run(function(){return fb.setDemUrl($('#dmUrl').value);}).then(function(ok){if(ok){toast('Salon des démissions enregistré.');loadDiscordBox();}b.disabled=false;});
+});
 $('#abForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#abBtnSave');b.disabled=true;
   run(function(){return fb.setAbsUrl($('#abUrl').value);}).then(function(ok){if(ok){toast('Salon des absences enregistré.');loadDiscordBox();}b.disabled=false;});
@@ -1703,7 +1760,7 @@ function enter(u){
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||hs==='halloffame'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||hs==='halloffame'||hs==='demission'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
   if(!state.vendor){unsubs.push(fb.watchProfiles(function(l){state.profiles=l;myAvatar();renderFameData();},onWatchErr));unsubs.push(fb.watchFame(function(l){state.fame=l;renderFameData();},onWatchErr));}
   if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
