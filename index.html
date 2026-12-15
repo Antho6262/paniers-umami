@@ -1009,8 +1009,6 @@ function renderTools(){
   var c=cur(),box=$('#pTools');box.textContent='';
   var inp=h('input',{type:'search',id:'q',placeholder:'Rechercher un employé','aria-label':'Rechercher un employé',value:state.q,oninput:function(e){state.q=e.target.value;renderTable();}});
   box.append(h('label',{class:'search',for:'q'},h('span',{'aria-hidden':'true',text:'⌕'}),inp));
-  if(c.mode!=='hours'&&c.mode!=='resa'&&(c.mode!=='tickets'||state.admin))box.append(h('button',{class:'btn ghost',type:'button',id:'exportBtn',onclick:function(){exportReport('recap');}},'Exporter en image'));
-  if(state.admin&&c.mode!=='tickets'&&c.mode!=='hours'&&c.mode!=='resa')box.append(h('button',{class:'btn',type:'button',id:'invoiceBtn',onclick:function(){exportReport('invoice');}},'Éditer la facture'));
   box.append(h('button',{class:'btn primary',type:'button',id:'addToggle',onclick:function(){state.adding=!state.adding;renderForm();if(state.adding){var f=$('#f-name');if(f)f.focus();}}},
     c.mode==='badge'?'Nouveau passage':c.mode==='tickets'?'Déclarer des tickets':c.mode==='hours'?'Déclarer mes heures':c.mode==='resa'?'Nouvelle réservation':'Ajouter un employé'));
 }
