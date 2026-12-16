@@ -142,6 +142,10 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 .tabs{display:flex;flex-direction:column;gap:2px}
 .navt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);padding:14px 10px 6px}
 .navt:first-child{padding-top:6px}
+button.navt{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;cursor:pointer;font-family:inherit;text-align:left}
+button.navt:hover{color:var(--paper)}
+.navt .chev{transition:transform .15s;font-size:12px}
+button.navt[aria-expanded=false] .chev{transform:rotate(-90deg)}
 .tab{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--mute);text-align:left;position:relative;min-width:0;width:100%}
 .tab img,.tab .mono{width:30px;height:30px;object-fit:contain;flex:none}
 .tab .mono{display:grid;place-items:center;border-radius:8px;background:#2a3340;color:#cfe0f3;font:800 11px var(--display);letter-spacing:.04em}
@@ -723,6 +727,8 @@ function renderTop(){
   $('#wtValue').textContent=money(tot);
 }
 function tabSub(c){return c.mode==='resa'?(state.rows.resa.length?state.rows.resa.length+' réservation'+(state.rows.resa.length>1?'s':''):'Réserver'):c.mode==='hours'?(state.admin?money(totals(c.id).total)+' à payer':'Déclarer'):c.mode==='tickets'?(state.admin?nf.format(totals(c.id).menus)+' tickets':'Déclarer'):money(totals(c.id).total);}
+var NAVOPEN=(function(){try{var v=JSON.parse(localStorage.getItem('navopen')||'null');return v&&typeof v==='object'?v:null;}catch(e){return null;}})()||{'Paniers repas':1};
+var NAVLAST=null;
 function renderTabs(){
   var box=$('#tabs'),a0=document.activeElement,fk0=a0&&a0.dataset?a0.dataset.fk:null;box.textContent='';
   setTimeout(function(){if(fk0){var n=box.querySelector('[data-fk="'+fk0+'"]');if(n&&document.activeElement!==n&&(!document.activeElement||document.activeElement===document.body))n.focus();}},0);
@@ -743,7 +749,12 @@ function renderTabs(){
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
   ];
   if(state.admin)groups.push(['Administration',[['recap','Récap semaine','RC'],['equipe','Équipe','ÉQ'],['journal','Journal','JR'],['parametres','Paramètres','PA']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
-  groups.forEach(function(g){box.append(h('div',{class:'navt',text:g[0]}));g[1].forEach(function(n){box.append(n);});});
+  if(state.tab!==NAVLAST){NAVLAST=state.tab;groups.forEach(function(g){if(g[1].some(function(n){return n.getAttribute('aria-selected')==='true';}))NAVOPEN[g[0]]=1;});}
+  groups.forEach(function(g){
+    var on=!!NAVOPEN[g[0]];
+    box.append(h('button',{class:'navt',type:'button','aria-expanded':on?'true':'false',dataset:{fk:'grp-'+g[0]},onclick:function(){NAVOPEN[g[0]]=on?0:1;try{localStorage.setItem('navopen',JSON.stringify(NAVOPEN));}catch(e){}renderTabs();}},h('span',{text:g[0]}),h('span',{class:'chev','aria-hidden':'true',text:'▾'})));
+    if(on)g[1].forEach(function(n){box.append(n);});
+  });
 }
 function renderWeek(){
   var w=isoWeek(state.monday),sun=addDays(state.monday,6);
