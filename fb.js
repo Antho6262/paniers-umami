@@ -416,18 +416,18 @@ async function createAuthUser(email, password) {
 }
 export async function createUser(o) {
   const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché');
-  const role = o.role === 'admin' || o.role === 'vendeur' ? o.role : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
+  const role = ['admin', 'vendeur', 'rsb'].includes(o.role) ? o.role : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
   if ((await getDoc(doc(db, 'usernames', username))).exists()) bad('Cet identifiant existe déjà.');
   const email = username + DOMAIN, id = await createAuthUser(email, authPw(pw, idu)), b = writeBatch(db);
   b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, idu, createdAt: Date.now() });
   b.set(doc(db, 'usernames', username), { email, uid: id, idu: true });
   await b.commit();
-  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : role === 'vendeur' ? 'vendeur' : 'équipe') + ')');
+  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : role === 'vendeur' ? 'vendeur' : role === 'rsb' ? 'RS boutique' : 'équipe') + ')');
 }
 export async function updateUser(user, patch) {
   const d = {}, ch = [];
   if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
-  if ('role' in patch) { d.role = patch.role === 'admin' || patch.role === 'vendeur' ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : 'équipe')); }
+  if ('role' in patch) { d.role = ['admin', 'vendeur', 'rsb'].includes(patch.role) ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : d.role === 'rsb' ? 'RS boutique' : 'équipe')); }
   if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
   await updateDoc(doc(db, 'users', user.id), d);
   audit('user-edit', null, null, user.displayName, ch.join(', '));
@@ -586,4 +586,22 @@ export async function addRecord(o) {
 export async function deleteFame(f) {
   await deleteDoc(doc(db, 'fame', f.id));
   audit('remove', null, null, f.kind === 'eotw' ? f.who : f.title + ' : ' + f.who, 'Hall of Fame');
+}
+
+/* ---------- Pôle boutique ---------- */
+export function watchBoutique(week, cb, onErr) {
+  return onSnapshot(query(collection(db, 'boutique'), where('week', '==', week)), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function setBoutique(week, name, total) {
+  if (!/^\d{4}-W\d{2}$/.test(String(week))) bad('Semaine invalide.');
+  name = cleanStr(name, 60, 'Vendeur');
+  total = Math.round(Number(total));
+  if (!(total >= 0 && total <= 1000000000)) bad('Total invalide.');
+  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'x';
+  await setDoc(doc(db, 'boutique', week + '__' + slug), { week, name, total, ts: Date.now(), by: auth.currentUser.uid });
+  audit('add', null, week, name, 'Boutique : total facturé ' + total + ' $');
+}
+export async function deleteBoutique(r) {
+  await deleteDoc(doc(db, 'boutique', r.id));
+  audit('remove', null, r.week, r.name, 'Boutique');
 }

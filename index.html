@@ -146,6 +146,7 @@ button.navt{display:flex;width:100%;justify-content:space-between;align-items:ce
 button.navt:hover{color:var(--paper)}
 .grp .gi{display:grid;gap:2px}
 .grp.closed .gi{display:none}
+tr.best td{background:rgba(220,174,82,.12)}
 #navtip{position:fixed;z-index:60;min-width:190px;max-width:280px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#1c1514;box-shadow:0 12px 30px rgba(0,0,0,.55);pointer-events:none}
 #navtip b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
 #navtip div{padding:3px 0;color:var(--paper);font-size:14px}
@@ -343,11 +344,12 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 .avt th.today,.avt td.today{background:rgba(220,174,82,.10)}
 .avt th.today{color:var(--gold)}
 </style>
-<section id="vendorHome" hidden>
-  <div class="wrap"><div class="journalbox">
-    <h2>Espace vendeur</h2>
-    <p>Ton compte est bien créé. Ton espace vendeur arrive bientôt sur le site.</p>
-  </div></div>
+<section id="boutique" class="company" hidden>
+  <div class="band"><div class="wrap" id="boBandIn"></div></div>
+  <div class="wrap">
+    <div id="boForm"></div>
+    <div id="boData"></div>
+  </div>
 </section>
 <style>
 .abprev{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#2b2520;color:#e8e2da;font:14px/1.55 var(--body,inherit)}
@@ -566,7 +568,7 @@ var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 /* ---------- État ---------- */
 var state={status:'loading',tab:'marlowe',avent:[],vendor:false,monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
-var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null;
+var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null,boutUnsub=null;
 
 /* ---------- Utilitaires ---------- */
 function $(s){return document.querySelector(s);}
@@ -599,7 +601,7 @@ function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x;}
 function isCurrentWeek(){return +state.monday===+mondayOf(new Date());}
 
 /* ---------- Accès et données ---------- */
-function stopWatch(){unsubs.forEach(function(u){try{u();}catch(e){}});unsubs=[];if(weekUnsub){try{weekUnsub();}catch(e){}weekUnsub=null;}}
+function stopWatch(){unsubs.forEach(function(u){try{u();}catch(e){}});unsubs=[];if(weekUnsub){try{weekUnsub();}catch(e){}weekUnsub=null;}if(boutUnsub){try{boutUnsub();}catch(e){}boutUnsub=null;}}
 function setGate(kind){
   state.status=kind;
   var show=kind!=='ready';
@@ -621,7 +623,7 @@ function setGate(kind){
 function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
-  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];state.profiles=[];state.fame=[];
+  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];state.profiles=[];state.fame=[];state.bout=[];state.rsb=false;
   setGate('login');$('#loginErr').textContent=msg||'';$('#lPass').value='';
 }
 function toast(msg,err){
@@ -639,7 +641,13 @@ function onWatchErr(e){
   if(e&&e.code==='permission-denied'){fb.logout();showLogin('Ton accès a été retiré ou ta session a expiré.');}
   else toast('Connexion aux données interrompue.',true);
 }
+function subscribeBout(){
+  if(boutUnsub){try{boutUnsub();}catch(e){}boutUnsub=null;}
+  var key=weekKey();state.bout=[];
+  boutUnsub=fb.watchBoutique(key,function(l){if(key!==weekKey())return;state.bout=l;renderBoutData();},onWatchErr);
+}
 function subscribeWeek(){
+  subscribeBout();if(state.vendor)return;
   if(weekUnsub){try{weekUnsub();}catch(e){}weekUnsub=null;}
   var key=weekKey();
   weekUnsub=fb.watchWeek(key,function(rows,got){
@@ -754,6 +762,7 @@ function renderTabs(){
     ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
     ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
     ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');}),item(state.tab==='demission','tab-dem','#c9a35a','logo-umami.png','','Démission','Déclarer un départ',function(){go('demission');})]],
+    ['Pôle boutique',[item(state.tab==='boutique','tab-bout','#c9a35a','logo-umami.png','','Boutique','Classement des vendeurs',function(){go('boutique');})]],
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
   ];
   if(state.admin)groups.push(['Administration',[['recap','Récap semaine','RC'],['equipe','Équipe','ÉQ'],['journal','Journal','JR'],['parametres','Paramètres','PA']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
@@ -789,7 +798,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||hash==='demission'||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
+    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||hash==='demission'||(hash==='boutique'&&state.admin)||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
   state.tab=ok?hash:'marlowe';state.q='';state.adding=false;state.form={};
   renderAll();
 }
@@ -797,13 +806,14 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission';
-  var isV=!!state.vendor;$('#vendorHome').hidden=!isV;$('#side').hidden=isV;$('#app').classList.toggle('solo',isV);
-  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#fame').hidden=true;$('#demission').hidden=true;$('#weekbar').hidden=true;return;}
-  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD;
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique';
+  var isV=!!state.vendor;$('#boutique').hidden=!(isV||isP);$('#side').hidden=isV;$('#app').classList.toggle('solo',isV);
+  if(isV){$('#panel').hidden=true;$('#journal').hidden=true;$('#team').hidden=true;$('#advent').hidden=true;$('#absences').hidden=true;$('#settings').hidden=true;$('#recap').hidden=true;$('#fame').hidden=true;$('#demission').hidden=true;$('#weekbar').hidden=false;renderBoutique();return;}
+  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
   if(isF){renderFame();return;}
+  if(isP){renderBoutique();return;}
   if(isD){renderDemission();return;}
   if(isS){loadDiscordBox();return;}
   if(isR){renderRecap();return;}
@@ -1044,7 +1054,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission'||state.tab==='boutique')return;
   if(state.tab==='recap'){renderRecap();return;}
   renderTiles();renderTable();
 }
@@ -1392,6 +1402,65 @@ function renderJournal(){
 }
 
 
+
+/* ---------- Pôle boutique ---------- */
+var BOUT_BONUS=5000;
+function boutSorted(){return (state.bout||[]).slice().sort(function(a,b){return (b.total-a.total)||(norm(a.name)<norm(b.name)?-1:1);});}
+function boutTop(){var l=boutSorted(),m=l.length?l[0].total:0;return m>0?l.filter(function(r){return r.total===m;}):[];}
+function boutNames(){
+  var set={},out=[];
+  try{(JSON.parse(localStorage.getItem('boutnames')||'[]')||[]).forEach(function(n){set[norm(n)]=n;});}catch(e){}
+  (state.bout||[]).forEach(function(r){set[norm(r.name)]=r.name;});
+  (state.users||[]).forEach(function(u){if(u.active&&u.role==='vendeur')set[norm(u.displayName)]=u.displayName;});
+  for(var k in set)out.push(set[k]);
+  try{localStorage.setItem('boutnames',JSON.stringify(out.slice(0,200)));}catch(e){}
+  return out.sort();
+}
+function renderBoutique(){
+  var sec=$('#boutique');sec.style.setProperty('--brand','#c9a35a');sec.style.setProperty('--on-brand','#1a1208');
+  var inner=$('#boBandIn');inner.textContent='';
+  var canB=state.admin||state.rsb;
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Pôle boutique'}),h('p',{text:canB?'Note le total facturé de la semaine pour chaque vendeur. Le meilleur vendeur gagne le bonus.':'Le classement des vendeurs de la semaine. Le meilleur vendeur gagne le bonus.'}),
+    h('div',{class:'rules'},[money(BOUT_BONUS)+' pour le meilleur vendeur de la semaine','Classement sur le total facturé'].map(function(r){return h('span',{class:'pill',text:r});}))));
+  var f=$('#boForm');f.textContent='';
+  if(canB){
+    f.append(h('datalist',{id:'boNames'},boutNames().map(function(n){return h('option',{value:n});})),
+      h('form',{class:'addform',id:'boFormEl',autocomplete:'off',onsubmit:function(e){e.preventDefault();
+        var n=clean($('#boWho').value),t=$('#boTot').value;
+        if(!n){toast('Écris le nom du vendeur.',true);return;}
+        if(t===''||isNaN(+t)||+t<0){toast('Écris le total facturé.',true);return;}
+        run(function(){return fb.setBoutique(weekKey(),n,+t);}).then(function(ok){if(ok){$('#boWho').value='';$('#boTot').value='';toast('Total enregistré.');$('#boWho').focus();}});}},
+        h('h3',{text:'Total facturé de la semaine'}),
+        h('div',{class:'fields'},
+          h('div',{class:'field wide'},h('label',{for:'boWho',text:'Vendeur'}),h('input',{type:'text',id:'boWho',maxlength:'60',list:'boNames'})),
+          h('div',{class:'field'},h('label',{for:'boTot',text:'Total facturé ($)'}),h('input',{type:'number',id:'boTot',min:'0',step:'1',inputmode:'numeric'}))),
+        h('p',{class:'hint',text:'Si le vendeur est déjà dans la liste, son total est remplacé.'}),
+        h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'boSave'},'Enregistrer'))));
+  }
+  renderBoutData();
+}
+function renderBoutData(){
+  if(state.tab!=='boutique')return;
+  var box=$('#boData');if(!box)return;box.textContent='';
+  var canB=state.admin||state.rsb,l=boutSorted(),top=boutTop(),sum=0;
+  l.forEach(function(r){sum+=r.total;});
+  var tile=function(a,v,sub,cls){return h('div',{class:'tile'+(cls?' '+cls:'')},h('small',{text:a}),h('b',{text:v}),sub?h('span',{class:'dim',text:sub}):null);};
+  box.append(h('div',{class:'avsyn'},
+    tile('Meilleur vendeur',top.length?top.map(function(r){return r.name;}).join(' · '):'—',top.length?money(top[0].total)+(top.length>1?' chacun (égalité)':''):'Pas encore de total'),
+    tile('Bonus',money(BOUT_BONUS),'pour le meilleur vendeur','ko'),
+    tile('Total facturé',money(sum),'cette semaine'),
+    tile('Vendeurs',String(l.length),'classés')));
+  if(!l.length){box.append(empty('Aucun total cette semaine',canB?'Ajoute le total facturé de chaque vendeur ci-dessus.':'Le RS boutique ajoutera les totaux.'));return;}
+  var isTop=function(r){return top.some(function(t){return t.id===r.id;});};
+  var rank=0,prev=null;
+  var rows=l.map(function(r,i){if(r.total!==prev){rank=i+1;prev=r.total;}
+    return h('tr',{class:isTop(r)?'best':null},h('td',{text:String(rank)}),h('td',{class:'l'},h('b',{text:(isTop(r)?'🏆 ':'')+r.name})),h('td',{class:'money',text:money(r.total)}),h('td',{class:isTop(r)?'money':'dim',text:isTop(r)?'+ '+money(BOUT_BONUS):'—'}),
+      canB?h('td',{},delBtn('bo-del-'+r.id,'Retirer',function(){run(function(){return fb.deleteBoutique(r);});})):null);});
+  box.append(h('h3',{class:'avh',style:'margin-top:18px',text:'Classement de la semaine'}),
+    h('div',{class:'tablewrap'},h('table',{class:'grid'},h('thead',{},h('tr',{},th('Rang'),th('Vendeur'),th('Total facturé'),th('Bonus'),canB?th(''):null)),h('tbody',{},rows),
+      h('tfoot',{},h('tr',{},h('td'),h('td',{text:'Total'}),h('td',{text:money(sum)}),h('td'),canB?h('td'):null)))));
+}
+
 /* ---------- Hall of Fame ---------- */
 var FAME_CATS=['Top Service','Top Vendeur','Plus long RH Stagiaire'];
 function profOf(name){var k=norm(clean(name));return (state.profiles||[]).filter(function(p){return norm(clean(p.name))===k;})[0]||null;}
@@ -1419,7 +1488,7 @@ function renderFame(){
   inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Hall of Fame'}),h('p',{text:'Les records du restaurant et l’employé de la semaine. Ajoute ta photo dans « Mon profil » pour apparaître ici.'})));
   var ad=$('#frAdmin');ad.textContent='';
   if(state.admin){
-    var names=h('datalist',{id:'frNames'},(state.users||[]).filter(function(u){return u.active&&u.role!=='vendeur';}).map(function(u){return h('option',{value:u.displayName});}));
+    var names=h('datalist',{id:'frNames'},(state.users||[]).filter(function(u){return u.active&&u.role!=='vendeur'&&u.role!=='rsb';}).map(function(u){return h('option',{value:u.displayName});}));
     var wk=[];for(var i=0;i<6;i++){var m=addDays(mondayOf(new Date()),-7*i),w=isoWeek(m);wk.push(w.year+'-W'+String(w.week).padStart(2,'0'));}
     var f1=h('form',{class:'addform',id:'eoForm',autocomplete:'off',onsubmit:function(e){e.preventDefault();
       var who=clean($('#eoWho').value);if(!who){toast('Choisis l’employé.',true);return;}
@@ -1711,7 +1780,7 @@ function uput(u,patch,msg){
 }
 function renderRoleChips(){
   var box=$('#uRole');box.textContent='';
-  [['staff','Équipe'],['vendeur','Vendeur'],['admin','Administrateur']].forEach(function(r){
+  [['staff','Équipe'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Administrateur']].forEach(function(r){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
@@ -1739,11 +1808,11 @@ function renderTeam(){
     }else{
       acts=h('div',{class:'actions'},
         h('button',{class:'mini',type:'button',text:'Mot de passe',onclick:function(){state.resetFor=u.id;renderTeam();}}),
-        h('select',{class:'mini',disabled:self?true:null,'aria-label':'Rôle de '+u.displayName,onchange:function(e){uput(u,{role:e.target.value},'Rôle modifié.');}},[['staff','Équipe'],['vendeur','Vendeur'],['admin','Admin']].map(function(r){return h('option',{value:r[0],selected:u.role===r[0]?true:null,text:r[1]});})),
+        h('select',{class:'mini',disabled:self?true:null,'aria-label':'Rôle de '+u.displayName,onchange:function(e){uput(u,{role:e.target.value},'Rôle modifié.');}},[['staff','Équipe'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Admin']].map(function(r){return h('option',{value:r[0],selected:u.role===r[0]?true:null,text:r[1]});})),
         h('button',{class:'mini warn',type:'button',disabled:self?true:null,text:u.active?'Désactiver':'Réactiver',onclick:function(){uput(u,{active:!u.active},u.active?'Compte désactivé.':'Compte réactivé.');}}));
     }
     return h('tr',{},h('td',{title:u.displayName,text:u.displayName+(self?' (toi)':'')}),h('td',{class:'dim',text:u.username}),h('td',{class:'dim',text:u.idu||'—'}),
-      h('td',{text:u.role==='admin'?'Admin':u.role==='vendeur'?'Vendeur':'Équipe'}),
+      h('td',{text:u.role==='admin'?'Admin':u.role==='vendeur'?'Vendeur':u.role==='rsb'?'RS boutique':'Équipe'}),
       h('td',{class:u.active?'ok':'dim',text:(u.active?'Actif':'Désactivé')+(u.mustChange?' · mot de passe à changer':'')}),h('td',{},acts));
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
@@ -1782,12 +1851,12 @@ window.addEventListener('hashchange',function(){var hs=location.hash.replace('#'
 (function(){var old=go;go=function(hash){if(hash===state.tab)return;old(hash);};})();
 
 function enter(u){
-  state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur';
-  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.vendor?'Vendeur':'Équipe';
+  state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur'||u.role==='rsb';state.rsb=u.role==='rsb';
+  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.rsb?'RS boutique':state.vendor?'Vendeur':'Équipe';
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?'vendeur':(hs==='avent'||hs==='absences'||hs==='halloffame'||hs==='demission'||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?'boutique':(hs==='avent'||hs==='absences'||hs==='halloffame'||hs==='demission'||(hs==='boutique'&&state.admin)||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
   if(!state.vendor){unsubs.push(fb.watchProfiles(function(l){state.profiles=l;myAvatar();renderFameData();},onWatchErr));unsubs.push(fb.watchFame(function(l){state.fame=l;renderFameData();},onWatchErr));}
   if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
@@ -1796,7 +1865,7 @@ function enter(u){
     unsubs.push(fb.watchAudit(function(list){state.journal=list;if(state.tab==='journal')renderJournal();},function(e){console.error(e);}));
     unsubs.push(fb.watchUsers(function(list){state.users=list;renderTeam();},function(e){console.error(e);}));
   }
-  if(!state.vendor)subscribeWeek();armIdle();fb.logLogin();
+  subscribeWeek();armIdle();fb.logLogin();
 }
 var started=false;
 function onUserChange(u,msg){
