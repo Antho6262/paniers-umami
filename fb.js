@@ -282,7 +282,7 @@ export function watchAudit(cb, onErr) {
 }
 export function watchUsers(cb, onErr) {
   return onSnapshot(collection(db, 'users'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((u) => !u.replacedBy)
-    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1, idu: u.idu || '' }))), onErr);
+    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, grade: u.grade || 'stagiaire', active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1, idu: u.idu || '' }))), onErr);
 }
 
 /* ---------- Écritures ---------- */
@@ -428,6 +428,7 @@ export async function updateUser(user, patch) {
   const d = {}, ch = [];
   if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
   if ('role' in patch) { d.role = ['admin', 'vendeur', 'rsb'].includes(patch.role) ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : d.role === 'rsb' ? 'RS boutique' : 'équipe')); }
+  if ('grade' in patch) { d.grade = ['stagiaire', 'vendeur', 'confirme'].includes(patch.grade) ? patch.grade : 'stagiaire'; ch.push('grade ' + d.grade); }
   if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
   await updateDoc(doc(db, 'users', user.id), d);
   audit('user-edit', null, null, user.displayName, ch.join(', '));
@@ -661,4 +662,25 @@ export async function setMySlots(week, slots) {
   if (!/^\d{4}-W\d{2}$/.test(String(week))) bad('Semaine invalide.');
   const l = PLSLOTS.filter((k) => (slots || []).includes(k));
   await setDoc(doc(db, 'planning', week + '__' + auth.currentUser.uid), { week, uid: auth.currentUser.uid, name: me.displayName, slots: l, ts: Date.now() });
+}
+
+/* ---------- Relevé d'heures boutique ---------- */
+export function watchBoutHours(week, cb, onErr) {
+  const q = me && me.role === 'vendeur' ? query(collection(db, 'boutiquehours'), where('week', '==', week), where('by', '==', auth.currentUser.uid)) : query(collection(db, 'boutiquehours'), where('week', '==', week));
+  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function addBoutHours(week, o) {
+  if (!/^\d{4}-W\d{2}$/.test(String(week))) bad('Semaine invalide.');
+  const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.date) || !t.test(o.start) || !t.test(o.end)) bad('Choisis la date, l’heure de début et l’heure de fin.');
+  const mn = (x) => +x.slice(0, 2) * 60 + +x.slice(3);
+  let mins = mn(o.end) - mn(o.start);
+  if (mins <= 0) mins += 1440;
+  if (mins < 1 || mins > 960) bad('Durée invalide.');
+  await setDoc(doc(db, 'boutiquehours', uid()), { week, name: me.displayName, date: o.date, start: o.start, end: o.end, mins, ts: Date.now(), by: auth.currentUser.uid });
+  audit('add', null, week, me.displayName, 'Relevé d’heures boutique : ' + o.start + ' à ' + o.end);
+}
+export async function deleteBoutHours(r) {
+  await deleteDoc(doc(db, 'boutiquehours', r.id));
+  audit('remove', null, r.week, r.name, 'Relevé d’heures boutique');
 }
