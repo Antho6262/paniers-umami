@@ -2,7 +2,15 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120e0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Umami">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Paniers repas Umami</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -100,6 +108,8 @@ for(var i=0;i<26;i++){var e=document.createElement('span'),z=2+Math.random()*4;e
 <!-- ===== Bandeau ===== -->
 <style>
 header.top{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#201614,var(--ink))}
+.menubtn{display:none;width:40px;height:40px;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--paper);font-size:20px;line-height:1;flex:none}
+.drawerfoot{display:none}
 header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:14px;min-width:0;margin-right:auto}
 .brand img{width:62px;height:62px;object-fit:contain;flex:none}
@@ -117,6 +127,7 @@ header.top .wrap{display:flex;align-items:center;gap:16px;padding-top:14px;paddi
 </style>
 <header class="top" id="top" hidden>
   <div class="wrap">
+    <button class="menubtn" id="menuBtn" type="button" aria-label="Ouvrir le menu" aria-expanded="false">☰</button>
     <div class="brand">
       <img src="logo-umami.png" alt="Umami Restaurant">
       <div><h1>Paniers repas</h1><p>Umami Restaurant · contrats entreprises</p></div>
@@ -169,16 +180,27 @@ button.navt[aria-expanded=false] .chev{transform:rotate(-90deg)}
 @media (max-width:900px){
   #app{grid-template-columns:minmax(0,1fr)}
   #app>*:not(#side){grid-column:1}
-  #side{grid-column:1;grid-row:auto;position:static;margin:12px 16px 0;max-height:none}
-  .tabs{flex-direction:row;flex-wrap:wrap;gap:6px}
-  .navt{width:100%;padding:8px 4px 2px}
-  .grp,.grp .gi{display:contents}
-  .grp.closed .gi{display:none}
-  .tab{width:auto;flex:1 1 200px}
-  .tab[aria-selected="true"]::before{display:none}
+  #side{position:fixed;z-index:60;top:0;left:0;bottom:0;width:min(86vw,340px);margin:0;max-height:none;border-radius:0 18px 18px 0;background:#1a1211;backdrop-filter:none;transform:translateX(-105%);transition:transform .22s ease;padding:calc(env(safe-area-inset-top) + 12px) 10px calc(env(safe-area-inset-bottom) + 14px);overflow:auto;overscroll-behavior:contain}
+  body.menu-open #side{transform:none;box-shadow:0 0 60px rgba(0,0,0,.7)}
+  body.menu-open{overflow:hidden}
+  body.menu-open #app{z-index:50}
+  #scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.6)}
+  #scrim[hidden]{display:none}
+  .tab{padding:10px 12px}
+  .tab[aria-selected="true"]::before{left:-6px}
+  .drawerfoot{display:grid!important;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .menubtn{display:grid!important}
+  header.top{position:sticky;top:0;z-index:40;background:rgba(18,14,13,.96);backdrop-filter:blur(8px)}
+  header.top .wrap{flex-wrap:nowrap;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px}
+  .brand{gap:10px}.brand img{width:38px;height:38px}.brand h1{font-size:20px}.brand p{display:none}
+  .weektotal small{display:none}.weektotal b{font-size:19px;white-space:nowrap}
+  .who{padding:3px;gap:0}.who span,.who .iconbtn{display:none}
+  .weekbar .label{min-width:0;flex:1}.weekbar .label b{font-size:19px}
+  .wrap{padding-left:12px;padding-right:12px}
 }
 </style>
-<aside id="side"><nav class="tabs" role="tablist" id="tabs" aria-label="Menu"></nav></aside>
+<div id="scrim" hidden></div>
+<aside id="side"><nav class="tabs" role="tablist" id="tabs" aria-label="Menu"></nav><div class="drawerfoot"><b id="drawerWho"></b><button class="btn" id="drawerOut" type="button">Se déconnecter</button></div></aside>
 
 <!-- ===== Barre de semaine ===== -->
 <style>
@@ -837,7 +859,9 @@ function renderWeek(){
   $('#weekRange').textContent=f(state.monday,o1)+' au '+f(sun,o2);
   $('#thisWeek').hidden=isCurrentWeek();
 }
+function closeMenu(){document.body.classList.remove('menu-open');var s=$('#scrim');if(s)s.hidden=true;var m=$('#menuBtn');if(m)m.setAttribute('aria-expanded','false');}
 function go(hash){
+  closeMenu();
   if((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&!state.admin)hash='marlowe';
   if(state.vendor&&VT.indexOf(hash)<0)hash='boutique';
   if(location.hash!=='#'+hash){try{location.hash='#'+hash;}catch(e){}}
@@ -2060,12 +2084,17 @@ $('#prevWeek').addEventListener('click',function(){shiftWeek(-1);});
 $('#nextWeek').addEventListener('click',function(){shiftWeek(1);});
 $('#thisWeek').addEventListener('click',function(){state.monday=mondayOf(new Date());resetWeekData();renderAll();subscribeWeek();});
 $('#lockBtn').addEventListener('click',function(){fb.logout();showLogin('');});
+$('#drawerOut').addEventListener('click',function(){closeMenu();fb.logout();showLogin('');});
+$('#menuBtn').addEventListener('click',function(){var o=!document.body.classList.contains('menu-open');document.body.classList.toggle('menu-open',o);$('#scrim').hidden=!o;this.setAttribute('aria-expanded',o?'true':'false');});
+$('#scrim').addEventListener('click',closeMenu);
+window.addEventListener('resize',function(){if(window.innerWidth>900)closeMenu();});
+if('serviceWorker' in navigator){window.addEventListener('load',function(){try{navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}});}
 window.addEventListener('hashchange',function(){var hs=location.hash.replace('#','');if(state.status==='ready'&&hs&&hs!==state.tab)setTab(hs);});
 (function(){var old=go;go=function(hash){if(hash===state.tab)return;old(hash);};})();
 
 function enter(u){
   state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur'||u.role==='rsb';state.rsb=u.role==='rsb';
-  $('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.rsb?'RS boutique':state.vendor?'Vendeur':'Équipe';
+  $('#drawerWho').textContent=u.displayName;$('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.rsb?'RS boutique':state.vendor?'Vendeur':'Équipe';
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
