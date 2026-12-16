@@ -605,3 +605,60 @@ export async function deleteBoutique(r) {
   await deleteDoc(doc(db, 'boutique', r.id));
   audit('remove', null, r.week, r.name, 'Boutique');
 }
+
+/* ---------- Demandes RS boutique ---------- */
+export async function getReqUrl() {
+  try { const s = await getDoc(doc(db, 'meta', 'demandes')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setReqUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'demandes'), { url });
+  audit('discord-config', null, null, '', 'salon Discord des demandes RS configuré');
+}
+const KINDS = { conge: 'Congé', materiel: 'Matériel', question: 'Question' };
+export function watchDemandes(cb, onErr) {
+  const q = me && me.role === 'vendeur' ? query(collection(db, 'demandes'), where('by', '==', auth.currentUser.uid)) : collection(db, 'demandes');
+  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function sendDemande(kind, text) {
+  if (!KINDS[kind]) bad('Choisis le type de demande.');
+  text = String(text || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  if (text.length < 3) bad('Écris ta demande.');
+  if (text.length > 1000) bad('Demande trop longue (1 000 caractères maximum).');
+  const url = await getReqUrl();
+  if (!url) throw new Error('Le salon Discord des demandes n’est pas encore configuré. Demande à un admin.');
+  const content = ['📩 **Nouvelle demande pour le RS boutique**', '**Vendeur :** ' + absEsc(me.displayName), '**Type :** ' + KINDS[kind], '**Demande :** ' + absEsc(text)].join('\n');
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Demandes RS Umami', content, allowed_mentions: { parse: [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+  await setDoc(doc(db, 'demandes', uid()), { kind, text, name: me.displayName, status: 'pending', ts: Date.now(), by: auth.currentUser.uid });
+  audit('add', null, null, me.displayName, 'Demande RS : ' + KINDS[kind]);
+}
+export async function setDemandeStatus(d, done) {
+  await updateDoc(doc(db, 'demandes', d.id), done ? { status: 'done', doneBy: me.displayName, doneAt: Date.now() } : { status: 'pending', doneBy: '', doneAt: 0 });
+  audit('add', null, null, d.name, 'Demande RS ' + (done ? 'traitée' : 'remise en attente'));
+}
+export async function deleteDemande(d) {
+  await deleteDoc(doc(db, 'demandes', d.id));
+  audit('remove', null, null, d.name, 'Demande RS');
+}
+
+/* ---------- Planning boutique ---------- */
+const PLSLOTS = [];
+for (let i = 0; i < 7; i++) for (const k of ['m', 'a', 's']) PLSLOTS.push('d' + i + k);
+export function watchPlanning(week, cb, onErr) {
+  return onSnapshot(query(collection(db, 'planning'), where('week', '==', week)), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export async function setMySlots(week, slots) {
+  if (!/^\d{4}-W\d{2}$/.test(String(week))) bad('Semaine invalide.');
+  const l = PLSLOTS.filter((k) => (slots || []).includes(k));
+  await setDoc(doc(db, 'planning', week + '__' + auth.currentUser.uid), { week, uid: auth.currentUser.uid, name: me.displayName, slots: l, ts: Date.now() });
+}
