@@ -498,6 +498,11 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
       </div>
       <p class="hint" id="dcState" role="status"></p>
     </form>
+    <div class="addform teamform" id="rhHooks">
+      <h3>Salons Discord de recrutement</h3>
+      <p class="sub">Un webhook par RH : crée-le dans son salon (ex. recrutement-prénom) et colle-le ici.</p>
+      <div id="rhHookList"></div>
+    </div>
     <form class="addform teamform" id="rqForm2" autocomplete="off">
       <h3>Salon Discord des demandes RS boutique</h3>
       <p class="sub">Colle le lien du webhook du salon « demandes-rs ».</p>
@@ -891,7 +896,7 @@ function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
   var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique',isQ=state.tab==='demandes',isL=state.tab==='planning',isH=state.tab==='releve',isC=state.tab==='recrutement';
   var isV=!!state.vendor;$('#boutique').hidden=!isP;$('#demandes').hidden=!isQ;$('#planning').hidden=!isL;$('#releve').hidden=!isH;$('#recrut').hidden=!isC;$('#side').hidden=false;$('#app').classList.remove('solo');
-  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH||isC;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ||isC;
+  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH||isC;$('#settings').hidden=!isS;if(isS&&state.admin)loadRhHooksAdmin();$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ||isC;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
   if(isF){renderFame();return;}
@@ -1501,12 +1506,7 @@ function renderRecrut(){
   inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'RH · Recrutement'}),h('p',{text:'Remplis la fiche du recrutement : elle est envoyée dans ton salon Discord de recrutement, déjà numérotée (1️⃣, 2️⃣, 3️⃣…).'}),
     h('div',{class:'rules'},['Prénom Nom, âge, téléphone, numéro bancaire, ID Unique','Numérotation automatique'].map(function(r){return h('span',{class:'pill',text:r});}))));
   var box=$('#rcForm');box.textContent='';
-  var hook=h('form',{class:'addform',id:'rcHookForm',autocomplete:'off',onsubmit:function(e){e.preventDefault();var b=$('#rcHookSave');b.disabled=true;
-      run(function(){return fb.setRhUrl($('#rcHook').value);}).then(function(ok){b.disabled=false;if(ok){toast('Ton salon est enregistré.');loadRhHook();}});}},
-    h('h3',{text:'Mon salon Discord de recrutement'}),
-    h('p',{class:'sub',text:'Crée un webhook dans ton salon (ex. recrutement-prénom) et colle-le ici. Il n’est visible que par toi.'}),
-    h('div',{class:'fields'},h('div',{class:'field wide'},h('label',{for:'rcHook',text:'Lien du webhook'}),h('input',{id:'rcHook',type:'text',maxlength:'400',placeholder:'https://discord.com/api/webhooks/…',autocapitalize:'none',spellcheck:'false'})),h('button',{class:'btn primary',type:'submit',id:'rcHookSave'},'Enregistrer')),
-    h('p',{class:'hint',id:'rcHookState',role:'status'}));
+  var hook=h('p',{class:'hint',id:'rcHookState',role:'status',style:'margin:0 0 10px'});
   var prev=h('pre',{class:'abprev',id:'rcPrev'});
   var upd=function(){var ok=RC.nom&&RC.age;prev.classList.toggle('empty',!ok);prev.textContent='';
     if(!ok){prev.textContent='L’aperçu apparaît ici dès que le nom et l’âge sont remplis.';return;}
@@ -1524,11 +1524,32 @@ function renderRecrut(){
     h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'rcSend'},'Envoyer sur Discord')));
   box.append(hook,form);upd();loadRhHook();renderRecrutData();
 }
-function loadRhHook(){fb.getRhUrl().then(function(u){var i=$('#rcHook');if(!i)return;i.value=u||'';$('#rcHookState').textContent=u?'Salon configuré.':'Pas encore configuré : les recrutements ne partiront pas.';});}
+function loadRhHook(){fb.getRhUrl().then(function(u){var s=$('#rcHookState');if(s)s.textContent=u?'Ton salon Discord de recrutement est configuré.':'Ton salon Discord de recrutement n’est pas encore configuré : demande à un admin de le faire dans Paramètres.';});}
+var RH_PAY=5000;
+function recrutStats(from,to){
+  var m={};
+  (state.recr||[]).forEach(function(r){var k=r.by;m[k]=m[k]||{name:r.byName,n:0,w:0};m[k].n++;if(from!=null&&r.ts>=from&&r.ts<to)m[k].w++;});
+  return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return b.n-a.n||(norm(a.name)<norm(b.name)?-1:1);});
+}
+function recrutStatsBlock(from,to,title){
+  var st=recrutStats(from,to),tn=0,tw=0;st.forEach(function(s){tn+=s.n;tw+=s.w;});
+  var w=h('div',{});
+  w.append(h('h3',{class:'avh',style:'margin-top:18px',text:title}));
+  w.append(h('div',{class:'avsyn'},
+    h('div',{class:'tile'},h('small',{text:'Recrutements de la semaine'}),h('b',{text:String(tw)}),h('span',{class:'dim',text:money(tw*RH_PAY)+' à verser'})),
+    h('div',{class:'tile'},h('small',{text:'Recrutements au total'}),h('b',{text:String(tn)}),h('span',{class:'dim',text:money(tn*RH_PAY)+' depuis le début'})),
+    h('div',{class:'tile'},h('small',{text:'Par recrutement'}),h('b',{text:money(RH_PAY)}))));
+  if(!st.length){w.append(empty('Aucun recrutement','Les fiches envoyées par les RH apparaîtront ici.'));return w;}
+  w.append(h('div',{class:'tablewrap'},h('table',{class:'grid'},h('thead',{},h('tr',{},th('Recruteur'),th('Cette semaine'),th('À verser'),th('Au total'),th('Total payé'))),
+    h('tbody',{},st.map(function(s){return h('tr',{},h('td',{class:'l'},h('b',{text:s.name})),h('td',{text:String(s.w)}),h('td',{class:'money'+(s.w?'':' zero'),text:money(s.w*RH_PAY)}),h('td',{text:String(s.n)}),h('td',{class:'money',text:money(s.n*RH_PAY)}));})),
+    h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:String(tw)}),h('td',{text:money(tw*RH_PAY)}),h('td',{text:String(tn)}),h('td',{text:money(tn*RH_PAY)}))))));
+  return w;
+}
 function renderRecrutData(){
   if(state.tab!=='recrutement')return;
   var box=$('#rcData');if(!box)return;box.textContent='';
   var l=(state.recr||[]).slice().sort(function(a,b){return b.ts-a.ts;});
+  if(state.admin){var m0=mondayOf(new Date());box.append(recrutStatsBlock(+m0,+addDays(m0,7),'Recrutements par personne (semaine en cours)'));}
   box.append(h('h3',{class:'avh',style:'margin-top:18px',text:'Recrutements envoyés ('+l.length+')'}));
   if(!l.length){box.append(empty('Aucun recrutement','Les fiches envoyées apparaîtront ici.'));return;}
   var rows=l.map(function(r){var can=state.admin||r.by===state.me.id;
@@ -2043,6 +2064,7 @@ function renderRecap(){
     h('div',{class:'tablewrap'},h('table',{class:'grid'},h('thead',{},h('tr',{},th('Entreprise'),th('Menus'),th('Total à régler'),th(''))),h('tbody',{},crow),
       h('tfoot',{},h('tr',{},h('td',{text:'Total'}),h('td',{text:nf.format(gm)}),h('td',{text:money(gt)}),h('td'))))));
   body.append(payrollBlock());
+  body.append(recrutStatsBlock(+state.monday,+addDays(state.monday,7),'Recrutements RH'));
   body.append(
     h('h3',{class:'avh',text:'Compta des serveurs'}),
     h('div',{class:'avsyn'},
@@ -2073,7 +2095,22 @@ function renderRoleChips(){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
+function loadRhHooksAdmin(){
+  var box=$('#rhHookList');if(!box)return;
+  fb.getRhHooks().then(function(map){
+    box.textContent='';
+    var us=(state.users||[]).filter(function(u){return u.active&&(u.role==='rh'||u.role==='admin');});
+    if(!us.length){box.append(h('p',{class:'dim',text:'Aucun compte RH. Donne le rôle RH à un employé dans Équipe.'}));return;}
+    us.forEach(function(u){
+      var inp=h('input',{type:'text',maxlength:'400',value:map[u.id]||'',placeholder:'https://discord.com/api/webhooks/…',autocapitalize:'none',spellcheck:'false',dataset:{fk:'rhh-'+u.id},style:'flex:1;min-width:200px'});
+      var st=h('span',{class:'hint',text:map[u.id]?'Configuré ✓':'Pas configuré'});
+      box.append(h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0'},h('b',{text:u.displayName+(u.role==='admin'?' (admin)':''),style:'min-width:150px'}),inp,
+        h('button',{class:'btn primary',type:'button',dataset:{fk:'rhh-save-'+u.id},onclick:function(){run(function(){return fb.setRhUrl(u.id,inp.value);}).then(function(ok){if(ok){st.textContent='Configuré ✓';toast('Salon de '+u.displayName+' enregistré.');}});}},'Enregistrer'),st));
+    });
+  });
+}
 function loadDiscordBox(){
+  loadRhHooksAdmin();
   fb.getReqUrl().then(function(u){$('#rqUrl').value=u||'';$('#rqState').textContent=u?'Salon configuré.':'Pas encore configuré : les demandes ne partiront pas.';});
   fb.getDemUrl().then(function(u){$('#dmUrl').value=u||'';$('#dmState').textContent=u?'Salon configuré.':'Pas encore configuré : les démissions ne partiront pas.';});
   fb.getAbsUrl().then(function(u){$('#abUrl').value=u||'';$('#abState').textContent=u?'Salon configuré.':'Pas encore configuré : les absences ne partiront pas.';});
@@ -2165,7 +2202,7 @@ function enter(u){
     unsubs.push(fb.watchAudit(function(list){state.journal=list;if(state.tab==='journal')renderJournal();},function(e){console.error(e);}));
     unsubs.push(fb.watchUsers(function(list){state.users=list;renderTeam();if(state.tab==='recap')renderRecap();},function(e){console.error(e);}));
   }
-  if(state.admin||state.rh)unsubs.push(fb.watchRecrut(function(l){state.recr=l;renderRecrutData();},onWatchErr));
+  if(state.admin||state.rh)unsubs.push(fb.watchRecrut(function(l){state.recr=l;renderRecrutData();if(state.tab==='recap')renderRecap();},onWatchErr));
   if(state.vendor||state.admin)unsubs.push(fb.watchDemandes(function(l){state.dem=l;renderDemData();},onWatchErr));
   subscribeWeek();armIdle();fb.logLogin();
 }

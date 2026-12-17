@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, deleteUser, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, where, arrayUnion, arrayRemove }
+import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, orderBy, limit, writeBatch, where, arrayUnion, arrayRemove }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import cfg from './firebase-config.js';
 
@@ -689,10 +689,16 @@ export async function deleteBoutHours(r) {
 export async function getRhUrl() {
   try { const s = await getDoc(doc(db, 'rhhooks', auth.currentUser.uid)); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
 }
-export async function setRhUrl(url) {
+export async function getRhHooks() {
+  const out = {};
+  try { (await getDocs(collection(db, 'rhhooks'))).forEach((d) => { out[d.id] = String(d.data().url || ''); }); } catch (e) { /* admin seulement */ }
+  return out;
+}
+export async function setRhUrl(userId, url) {
   url = String(url || '').trim();
   if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
-  await setDoc(doc(db, 'rhhooks', auth.currentUser.uid), { url });
+  await setDoc(doc(db, 'rhhooks', String(userId)), { url });
+  audit('discord-config', null, null, '', 'salon de recrutement configuré');
 }
 export function watchRecrut(cb, onErr) {
   return onSnapshot(collection(db, 'recrutements'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
@@ -708,14 +714,14 @@ export async function sendRecrut(o) {
   if (!(age >= 10 && age <= 99)) bad('Âge invalide.');
   if (!(num >= 1 && num <= 9999)) bad('Numéro invalide.');
   const url = await getRhUrl();
-  if (!url) throw new Error('Ton salon Discord n’est pas encore configuré : colle ton webhook en haut de la page.');
+  if (!url) throw new Error('Ton salon Discord de recrutement n’est pas encore configuré : demande à un admin (Paramètres).');
   let resp;
   try {
     resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: 'Recrutement Umami', content: recrutText({ num, nom, age, tel, iban, idu }), allowed_mentions: { parse: [] } }) });
   } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
   if (!resp.ok) {
-    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : refais un webhook et colle-le en haut de la page.');
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook (Paramètres).');
     if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
     throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
   }
