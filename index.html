@@ -702,6 +702,7 @@ function onWatchErr(e){
   else toast('Connexion aux données interrompue.',true);
 }
 function subscribeBout(){
+  if(!state.vendor&&!state.admin)return;
   if(boutUnsub){try{boutUnsub();}catch(e){}boutUnsub=null;}
   var key=weekKey();state.bout=[];
   boutUnsub=fb.watchBoutique(key,function(l){if(key!==weekKey())return;state.bout=l;renderBoutData();if(state.tab==='recap')renderRecap();},onWatchErr);
