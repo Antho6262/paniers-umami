@@ -416,18 +416,18 @@ async function createAuthUser(email, password) {
 }
 export async function createUser(o) {
   const username = cleanUsername(o.username), displayName = cleanStr(o.displayName, 60, 'Nom affiché');
-  const role = ['admin', 'vendeur', 'rsb'].includes(o.role) ? o.role : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
+  const role = ['admin', 'vendeur', 'rsb', 'rh'].includes(o.role) ? o.role : 'staff', pw = checkPassword(o.password), idu = cleanIdu(o.idu, true);
   if ((await getDoc(doc(db, 'usernames', username))).exists()) bad('Cet identifiant existe déjà.');
   const email = username + DOMAIN, id = await createAuthUser(email, authPw(pw, idu)), b = writeBatch(db);
   b.set(doc(db, 'users', id), { username, displayName, role, active: true, mustChange: true, authEmail: email, ver: 1, idu, createdAt: Date.now() });
   b.set(doc(db, 'usernames', username), { email, uid: id, idu: true });
   await b.commit();
-  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : role === 'vendeur' ? 'vendeur' : role === 'rsb' ? 'RS boutique' : 'équipe') + ')');
+  audit('user-add', null, null, displayName, 'compte créé (' + (role === 'admin' ? 'admin' : role === 'vendeur' ? 'vendeur' : role === 'rsb' ? 'RS boutique' : role === 'rh' ? 'RH' : 'équipe') + ')');
 }
 export async function updateUser(user, patch) {
   const d = {}, ch = [];
   if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
-  if ('role' in patch) { d.role = ['admin', 'vendeur', 'rsb'].includes(patch.role) ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : d.role === 'rsb' ? 'RS boutique' : 'équipe')); }
+  if ('role' in patch) { d.role = ['admin', 'vendeur', 'rsb', 'rh'].includes(patch.role) ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : d.role === 'rsb' ? 'RS boutique' : d.role === 'rh' ? 'RH' : 'équipe')); }
   if ('grade' in patch) { d.grade = ['stagiaire', 'vendeur', 'confirme'].includes(patch.grade) ? patch.grade : 'stagiaire'; ch.push('grade ' + d.grade); }
   if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
   await updateDoc(doc(db, 'users', user.id), d);
@@ -683,4 +683,46 @@ export async function addBoutHours(week, o) {
 export async function deleteBoutHours(r) {
   await deleteDoc(doc(db, 'boutiquehours', r.id));
   audit('remove', null, r.week, r.name, 'Relevé d’heures boutique');
+}
+
+/* ---------- RH : recrutement ---------- */
+export async function getRhUrl() {
+  try { const s = await getDoc(doc(db, 'rhhooks', auth.currentUser.uid)); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setRhUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'rhhooks', auth.currentUser.uid), { url });
+}
+export function watchRecrut(cb, onErr) {
+  return onSnapshot(collection(db, 'recrutements'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+export function numEmoji(n) { return String(n).split('').map((c) => c + '\uFE0F\u20E3').join(''); }
+export function recrutText(o) {
+  return [numEmoji(o.num), 'Prénom Nom : ' + absEsc(o.nom), 'Age : ' + o.age, 'Numéro téléphone : ' + absEsc(o.tel), 'Numéro Bancaire : ' + absEsc(o.iban), 'ID Unique : ' + absEsc(o.idu)].join('\n');
+}
+export async function sendRecrut(o) {
+  const clean1 = (v, max, lab) => cleanStr(v, max, lab);
+  const nom = clean1(o.nom, 80, 'Prénom Nom'), tel = clean1(o.tel, 30, 'Numéro de téléphone'), iban = clean1(o.iban, 40, 'Numéro bancaire'), idu = clean1(o.idu, 30, 'ID Unique');
+  const age = Math.floor(Number(o.age)), num = Math.floor(Number(o.num));
+  if (!(age >= 10 && age <= 99)) bad('Âge invalide.');
+  if (!(num >= 1 && num <= 9999)) bad('Numéro invalide.');
+  const url = await getRhUrl();
+  if (!url) throw new Error('Ton salon Discord n’est pas encore configuré : colle ton webhook en haut de la page.');
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Recrutement Umami', content: recrutText({ num, nom, age, tel, iban, idu }), allowed_mentions: { parse: [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : refais un webhook et colle-le en haut de la page.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+  await setDoc(doc(db, 'recrutements', uid()), { nom, age, idu, num, by: auth.currentUser.uid, byName: me.displayName, ts: Date.now() });
+  audit('add', null, null, nom, 'Recrutement n° ' + num);
+}
+export async function deleteRecrut(r) {
+  await deleteDoc(doc(db, 'recrutements', r.id));
+  audit('remove', null, null, r.nom, 'Recrutement n° ' + r.num);
 }

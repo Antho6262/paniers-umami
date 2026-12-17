@@ -371,6 +371,13 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
 .avt th.today,.avt td.today{background:rgba(220,174,82,.10)}
 .avt th.today{color:var(--gold)}
 </style>
+<section id="recrut" class="company" hidden>
+  <div class="band"><div class="wrap" id="rcBandIn"></div></div>
+  <div class="wrap">
+    <div id="rcForm"></div>
+    <div id="rcData"></div>
+  </div>
+</section>
 <section id="releve" class="company" hidden>
   <div class="band"><div class="wrap" id="hbBandIn"></div></div>
   <div class="wrap">
@@ -625,6 +632,7 @@ var CBY={}; COMPANIES.forEach(function(c){CBY[c.id]=c;});
 var state={status:'loading',tab:'marlowe',avent:[],vendor:false,monday:mondayOf(new Date()),rows:{marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]},loaded:{marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false},
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var BT=['boutique','releve','demandes','planning'];
+var RHT=['recrutement'];
 var VT=BT.concat(['absences','halloffame','demission']);
 var GRADES={stagiaire:{label:'Vendeur stagiaire',fixe:5000,rate:0.10},vendeur:{label:'Vendeur',fixe:10000,rate:0.15},confirme:{label:'Vendeur confirmé',fixe:15000,rate:0.20}};
 var RSB_PAY={fixe:30000,rate:0.10},MIN_HB=420;
@@ -683,7 +691,7 @@ function setGate(kind){
 function resetWeekData(){state.rows={marlowe:[],lsevent:[],dot:[],tickets:[],hours:[],resa:[]};state.loaded={marlowe:false,lsevent:false,dot:false,tickets:false,hours:false,resa:false};}
 function showLogin(msg){
   clearTimeout(idleTimer);stopWatch();state.me=null;state.admin=false;state.adding=false;state.form={};state.q='';
-  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];state.profiles=[];state.fame=[];state.bout=[];state.plan=[];state.dem=[];state.hrB=[];state.rsb=false;
+  resetWeekData();state.roster=[];state.rosterLoaded=false;state.journal=[];state.users=[];state.profiles=[];state.fame=[];state.recr=[];state.rh=false;state.bout=[];state.plan=[];state.dem=[];state.hrB=[];state.rsb=false;
   setGate('login');$('#loginErr').textContent=msg||'';$('#lPass').value='';
 }
 function toast(msg,err){
@@ -702,6 +710,7 @@ function onWatchErr(e){
   else toast('Connexion aux données interrompue.',true);
 }
 function subscribeBout(){
+  if(!state.vendor&&!state.admin)return;
   if(boutUnsub){try{boutUnsub();}catch(e){}boutUnsub=null;}
   var key=weekKey();state.bout=[];
   boutUnsub=fb.watchBoutique(key,function(l){if(key!==weekKey())return;state.bout=l;renderBoutData();if(state.tab==='recap')renderRecap();},onWatchErr);
@@ -828,9 +837,12 @@ function renderTabs(){
     ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
     ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
     ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');}),item(state.tab==='demission','tab-dem','#c9a35a','logo-umami.png','','Démission','Déclarer un départ',function(){go('demission');})]],
+    ['RH',[item(state.tab==='recrutement','tab-rec','#c9a35a','logo-umami.png','','Recrutement','Fiche de recrutement',function(){go('recrutement');})]],
     ['Pôle boutique',[item(state.tab==='boutique','tab-bout','#c9a35a','logo-umami.png','','Boutique','Classement des vendeurs',function(){go('boutique');}),item(state.tab==='releve','tab-rel','#c9a35a','logo-umami.png','','Relevé d’heures','Tes heures en service',function(){go('releve');}),item(state.tab==='demandes','tab-dem2','#c9a35a','logo-umami.png','','Demandes RS','Congé, matériel, question',function(){go('demandes');}),item(state.tab==='planning','tab-plan','#c9a35a','logo-umami.png','','Planning boutique','Qui est présent quand',function(){go('planning');})]],
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');})]]
   ];
+  if(!state.admin&&!state.rh)groups=groups.filter(function(g){return g[0]!=='RH';});
+  if(!state.admin&&!state.vendor)groups=groups.filter(function(g){return g[0]!=='Pôle boutique';});
   if(state.vendor)groups=groups.filter(function(g){return g[0]==='Pôle boutique'||g[0]==='Vie du restaurant';});
   if(state.admin)groups.push(['Administration',[['recap','Récap semaine','RC'],['equipe','Équipe','ÉQ'],['journal','Journal','JR'],['parametres','Paramètres','PA']].map(function(x){return item(state.tab===x[0],'nav-'+x[0],'#dcae52',null,x[2],x[1],'',function(){go(x[0]);},'adm');})]);
   if(state.tab!==NAVLAST){NAVLAST=state.tab;groups.forEach(function(g){if(g[1].some(function(n){return n.getAttribute('aria-selected')==='true';}))NAVOPEN[g[0]]=1;});}
@@ -868,7 +880,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||hash==='demission'||(BT.indexOf(hash)>=0&&(state.admin||state.vendor))||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
+    var ok=hash==='avent'||hash==='absences'||hash==='halloffame'||hash==='demission'||(BT.indexOf(hash)>=0&&(state.admin||state.vendor))||(hash==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
   if(state.vendor)ok=VT.indexOf(hash)>=0;
   state.tab=ok?hash:(state.vendor?'boutique':'marlowe');state.q='';state.adding=false;state.form={};
   renderAll();
@@ -877,15 +889,16 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique',isQ=state.tab==='demandes',isL=state.tab==='planning',isH=state.tab==='releve';
-  var isV=!!state.vendor;$('#boutique').hidden=!isP;$('#demandes').hidden=!isQ;$('#planning').hidden=!isL;$('#releve').hidden=!isH;$('#side').hidden=false;$('#app').classList.remove('solo');
-  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ;
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique',isQ=state.tab==='demandes',isL=state.tab==='planning',isH=state.tab==='releve',isC=state.tab==='recrutement';
+  var isV=!!state.vendor;$('#boutique').hidden=!isP;$('#demandes').hidden=!isQ;$('#planning').hidden=!isL;$('#releve').hidden=!isH;$('#recrut').hidden=!isC;$('#side').hidden=false;$('#app').classList.remove('solo');
+  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH||isC;$('#settings').hidden=!isS;$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ||isC;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
   if(isF){renderFame();return;}
   if(isP){renderBoutique();return;}
   if(isQ){renderDemandes();return;}
   if(isH){renderReleve();return;}
+  if(isC){renderRecrut();return;}
   if(isL){renderPlanning();return;}
   if(isD){renderDemission();return;}
   if(isS){loadDiscordBox();return;}
@@ -1127,7 +1140,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission'||state.tab==='boutique'||state.tab==='demandes'||state.tab==='planning'||state.tab==='releve')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission'||state.tab==='boutique'||state.tab==='demandes'||state.tab==='planning'||state.tab==='releve'||state.tab==='recrutement')return;
   if(state.tab==='recap'){renderRecap();return;}
   renderTiles();renderTable();
 }
@@ -1477,6 +1490,51 @@ function renderJournal(){
 
 
 
+
+
+/* ---------- RH : recrutement ---------- */
+var RC={nom:'',age:'',tel:'',iban:'',idu:''};
+function rcNext(){var n=0;(state.recr||[]).forEach(function(r){if(r.by===state.me.id)n++;});return n+1;}
+function renderRecrut(){
+  var sec=$('#recrut');sec.style.setProperty('--brand','#c9a35a');sec.style.setProperty('--on-brand','#1a1208');
+  var inner=$('#rcBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'RH · Recrutement'}),h('p',{text:'Remplis la fiche du recrutement : elle est envoyée dans ton salon Discord de recrutement, déjà numérotée (1️⃣, 2️⃣, 3️⃣…).'}),
+    h('div',{class:'rules'},['Prénom Nom, âge, téléphone, numéro bancaire, ID Unique','Numérotation automatique'].map(function(r){return h('span',{class:'pill',text:r});}))));
+  var box=$('#rcForm');box.textContent='';
+  var hook=h('form',{class:'addform',id:'rcHookForm',autocomplete:'off',onsubmit:function(e){e.preventDefault();var b=$('#rcHookSave');b.disabled=true;
+      run(function(){return fb.setRhUrl($('#rcHook').value);}).then(function(ok){b.disabled=false;if(ok){toast('Ton salon est enregistré.');loadRhHook();}});}},
+    h('h3',{text:'Mon salon Discord de recrutement'}),
+    h('p',{class:'sub',text:'Crée un webhook dans ton salon (ex. recrutement-prénom) et colle-le ici. Il n’est visible que par toi.'}),
+    h('div',{class:'fields'},h('div',{class:'field wide'},h('label',{for:'rcHook',text:'Lien du webhook'}),h('input',{id:'rcHook',type:'text',maxlength:'400',placeholder:'https://discord.com/api/webhooks/…',autocapitalize:'none',spellcheck:'false'})),h('button',{class:'btn primary',type:'submit',id:'rcHookSave'},'Enregistrer')),
+    h('p',{class:'hint',id:'rcHookState',role:'status'}));
+  var prev=h('pre',{class:'abprev',id:'rcPrev'});
+  var upd=function(){var ok=RC.nom&&RC.age;prev.classList.toggle('empty',!ok);prev.textContent='';
+    if(!ok){prev.textContent='L’aperçu apparaît ici dès que le nom et l’âge sont remplis.';return;}
+    prev.textContent=fb.recrutText({num:rcNext(),nom:RC.nom,age:RC.age,tel:RC.tel,iban:RC.iban,idu:RC.idu}).replace(/\\([*_~`|>\\])/g,'$1');};
+  var f=function(id,label,type,key,extra){return h('div',{class:'field'},h('label',{for:id,text:label}),h('input',Object.assign({type:type,id:id,value:RC[key],oninput:function(e){RC[key]=e.target.value;upd();}},extra||{})));};
+  var form=h('form',{class:'addform',id:'rcFormEl',autocomplete:'off',onsubmit:function(e){e.preventDefault();
+      var o={num:rcNext(),nom:clean(RC.nom),age:RC.age,tel:clean(RC.tel),iban:clean(RC.iban),idu:clean(RC.idu)};
+      if(!o.nom||!o.age||!o.tel||!o.iban||!o.idu){toast('Remplis tous les champs.',true);return;}
+      var b=$('#rcSend');b.disabled=true;
+      run(function(){return fb.sendRecrut(o);}).then(function(ok){b.disabled=false;if(ok){RC={nom:'',age:'',tel:'',iban:'',idu:''};toast('Recrutement n° '+o.num+' envoyé sur Discord.');renderRecrut();}});}},
+    h('h3',{text:'Nouveau recrutement n° '+rcNext()}),
+    h('div',{class:'fields'},f('rcNom','Prénom Nom','text','nom',{maxlength:'80'}),f('rcAge','Âge','number','age',{min:'10',max:'99',step:'1',inputmode:'numeric'}),f('rcTel','Numéro téléphone','text','tel',{maxlength:'30',inputmode:'tel'}),f('rcIban','Numéro bancaire','text','iban',{maxlength:'40'}),f('rcIdu','ID Unique','text','idu',{maxlength:'30'})),
+    h('div',{class:'field wide'},h('span',{class:'lab',text:'Aperçu du message Discord'}),prev),
+    h('p',{class:'hint',text:'Le téléphone et le numéro bancaire partent seulement sur Discord : le site ne les garde pas.'}),
+    h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'rcSend'},'Envoyer sur Discord')));
+  box.append(hook,form);upd();loadRhHook();renderRecrutData();
+}
+function loadRhHook(){fb.getRhUrl().then(function(u){var i=$('#rcHook');if(!i)return;i.value=u||'';$('#rcHookState').textContent=u?'Salon configuré.':'Pas encore configuré : les recrutements ne partiront pas.';});}
+function renderRecrutData(){
+  if(state.tab!=='recrutement')return;
+  var box=$('#rcData');if(!box)return;box.textContent='';
+  var l=(state.recr||[]).slice().sort(function(a,b){return b.ts-a.ts;});
+  box.append(h('h3',{class:'avh',style:'margin-top:18px',text:'Recrutements envoyés ('+l.length+')'}));
+  if(!l.length){box.append(empty('Aucun recrutement','Les fiches envoyées apparaîtront ici.'));return;}
+  var rows=l.map(function(r){var can=state.admin||r.by===state.me.id;
+    return h('tr',{},h('td',{text:fb.numEmoji(r.num)}),h('td',{class:'l',text:r.nom}),h('td',{text:String(r.age)}),h('td',{text:r.idu}),h('td',{class:'l',text:r.byName}),h('td',{class:'dim',text:fmtDT(r.ts)}),can?h('td',{},delBtn('rc-del-'+r.id,'Supprimer',function(){run(function(){return fb.deleteRecrut(r);});})):h('td'));});
+  box.append(h('div',{class:'tablewrap'},h('table',{class:'grid'},h('thead',{},h('tr',{},th('N°'),th('Prénom Nom'),th('Âge'),th('ID Unique'),th('Recruteur'),th('Date'),th(''))),h('tbody',{},rows))));
+}
 
 /* ---------- Relevé d'heures boutique + paie ---------- */
 function hbRows(){return (state.hrB||[]).slice().sort(function(a,b){return (b.date+b.start)<(a.date+a.start)?-1:1;});}
@@ -2011,7 +2069,7 @@ function uput(u,patch,msg){
 }
 function renderRoleChips(){
   var box=$('#uRole');box.textContent='';
-  [['staff','Équipe'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Administrateur']].forEach(function(r){
+  [['staff','Équipe'],['rh','RH'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Administrateur']].forEach(function(r){
     box.append(h('button',{type:'button',class:'chip','aria-pressed':state.uRole===r[0]?'true':'false',onclick:function(){state.uRole=r[0];renderRoleChips();}},r[1]));
   });
 }
@@ -2040,12 +2098,12 @@ function renderTeam(){
     }else{
       acts=h('div',{class:'actions'},
         h('button',{class:'mini',type:'button',text:'Mot de passe',onclick:function(){state.resetFor=u.id;renderTeam();}}),
-        h('select',{class:'mini',disabled:self?true:null,'aria-label':'Rôle de '+u.displayName,onchange:function(e){uput(u,{role:e.target.value},'Rôle modifié.');}},[['staff','Équipe'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Admin']].map(function(r){return h('option',{value:r[0],selected:u.role===r[0]?true:null,text:r[1]});})),
+        h('select',{class:'mini',disabled:self?true:null,'aria-label':'Rôle de '+u.displayName,onchange:function(e){uput(u,{role:e.target.value},'Rôle modifié.');}},[['staff','Équipe'],['rh','RH'],['vendeur','Vendeur'],['rsb','RS boutique'],['admin','Admin']].map(function(r){return h('option',{value:r[0],selected:u.role===r[0]?true:null,text:r[1]});})),
         u.role==='vendeur'?h('select',{class:'mini','aria-label':'Grade de '+u.displayName,onchange:function(e){uput(u,{grade:e.target.value},'Grade modifié.');}},[['stagiaire','Stagiaire'],['vendeur','Vendeur'],['confirme','Confirmé']].map(function(r){return h('option',{value:r[0],selected:(u.grade||'stagiaire')===r[0]?true:null,text:r[1]});})):null,
         h('button',{class:'mini warn',type:'button',disabled:self?true:null,text:u.active?'Désactiver':'Réactiver',onclick:function(){uput(u,{active:!u.active},u.active?'Compte désactivé.':'Compte réactivé.');}}));
     }
     return h('tr',{},h('td',{title:u.displayName,text:u.displayName+(self?' (toi)':'')}),h('td',{class:'dim',text:u.username}),h('td',{class:'dim',text:u.idu||'—'}),
-      h('td',{text:u.role==='admin'?'Admin':u.role==='vendeur'?'Vendeur · '+GRADES[u.grade||'stagiaire'].label.replace('Vendeur ',''):u.role==='rsb'?'RS boutique':'Équipe'}),
+      h('td',{text:u.role==='admin'?'Admin':u.role==='vendeur'?'Vendeur · '+GRADES[u.grade||'stagiaire'].label.replace('Vendeur ',''):u.role==='rsb'?'RS boutique':u.role==='rh'?'RH':'Équipe'}),
       h('td',{class:u.active?'ok':'dim',text:(u.active?'Actif':'Désactivé')+(u.mustChange?' · mot de passe à changer':'')}),h('td',{},acts));
   });
   host.append(h('table',{class:'grid',style:'min-width:760px'},h('thead',{},head),h('tbody',{},body)));
@@ -2093,12 +2151,12 @@ window.addEventListener('hashchange',function(){var hs=location.hash.replace('#'
 (function(){var old=go;go=function(hash){if(hash===state.tab)return;old(hash);};})();
 
 function enter(u){
-  state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur'||u.role==='rsb';state.rsb=u.role==='rsb';
-  $('#drawerWho').textContent=u.displayName;$('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.rsb?'RS boutique':state.vendor?'Vendeur':'Équipe';
+  state.me=u;state.admin=u.role==='admin';state.vendor=u.role==='vendeur'||u.role==='rsb';state.rsb=u.role==='rsb';state.rh=u.role==='rh';
+  $('#drawerWho').textContent=u.displayName;$('#whoName').textContent=u.displayName;$('#avatar').textContent=(u.displayName||'?').charAt(0).toUpperCase();$('#avatar').style.backgroundImage='';$('#whoRole').textContent=state.admin?'Admin':state.rh?'RH':state.rsb?'RS boutique':state.vendor?'Vendeur':'Équipe';
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?(VT.indexOf(hs)>=0?hs:'boutique'):(hs==='avent'||hs==='absences'||hs==='halloffame'||hs==='demission'||(BT.indexOf(hs)>=0&&state.admin)||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?(VT.indexOf(hs)>=0?hs:'boutique'):(hs==='avent'||hs==='absences'||hs==='halloffame'||hs==='demission'||(BT.indexOf(hs)>=0&&state.admin)||(hs==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
   {unsubs.push(fb.watchProfiles(function(l){state.profiles=l;myAvatar();renderFameData();},onWatchErr));unsubs.push(fb.watchFame(function(l){state.fame=l;renderFameData();},onWatchErr));}
   if(!state.vendor)unsubs.push(fb.watchAvent(function(list){state.avent=list;renderAventData();},onWatchErr));
@@ -2107,6 +2165,7 @@ function enter(u){
     unsubs.push(fb.watchAudit(function(list){state.journal=list;if(state.tab==='journal')renderJournal();},function(e){console.error(e);}));
     unsubs.push(fb.watchUsers(function(list){state.users=list;renderTeam();if(state.tab==='recap')renderRecap();},function(e){console.error(e);}));
   }
+  if(state.admin||state.rh)unsubs.push(fb.watchRecrut(function(l){state.recr=l;renderRecrutData();},onWatchErr));
   if(state.vendor||state.admin)unsubs.push(fb.watchDemandes(function(l){state.dem=l;renderDemData();},onWatchErr));
   subscribeWeek();armIdle();fb.logLogin();
 }
