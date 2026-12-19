@@ -72,7 +72,7 @@ async function loadProfile(u) {
   const s = await getDoc(doc(db, 'users', u.uid));
   if (!s.exists()) return null;
   const d = s.data();
-  return { id: s.id, username: d.username, displayName: d.displayName, role: d.role, active: d.active === true, mustChange: d.mustChange !== false, ver: d.ver || 1, idu: d.idu || '' };
+  return { id: s.id, evt: d.evt === true, username: d.username, displayName: d.displayName, role: d.role, active: d.active === true, mustChange: d.mustChange !== false, ver: d.ver || 1, idu: d.idu || '' };
 }
 async function handle(u, cb) {
   if (!u) { me = null; cb(null); return; }
@@ -282,7 +282,7 @@ export function watchAudit(cb, onErr) {
 }
 export function watchUsers(cb, onErr) {
   return onSnapshot(collection(db, 'users'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((u) => !u.replacedBy)
-    .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, role: u.role, grade: u.grade || 'stagiaire', active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1, idu: u.idu || '' }))), onErr);
+    .map((u) => ({ id: u.id, evt: u.evt === true, username: u.username, displayName: u.displayName, role: u.role, grade: u.grade || 'stagiaire', active: u.active === true, mustChange: u.mustChange !== false, ver: u.ver || 1, idu: u.idu || '' }))), onErr);
 }
 
 /* ---------- Écritures ---------- */
@@ -429,6 +429,7 @@ export async function updateUser(user, patch) {
   if ('displayName' in patch) { d.displayName = cleanStr(patch.displayName, 60, 'Nom affiché'); ch.push('nom'); }
   if ('role' in patch) { d.role = ['admin', 'vendeur', 'rsb', 'rh'].includes(patch.role) ? patch.role : 'staff'; ch.push('rôle ' + (d.role === 'admin' ? 'admin' : d.role === 'vendeur' ? 'vendeur' : d.role === 'rsb' ? 'RS boutique' : d.role === 'rh' ? 'RH' : 'équipe')); }
   if ('grade' in patch) { d.grade = ['stagiaire', 'vendeur', 'confirme'].includes(patch.grade) ? patch.grade : 'stagiaire'; ch.push('grade ' + d.grade); }
+  if ('evt' in patch) { d.evt = !!patch.evt; ch.push(d.evt ? 'évènementiel' : 'plus évènementiel'); }
   if ('active' in patch) { d.active = !!patch.active; ch.push(d.active ? 'réactivé' : 'désactivé'); }
   await updateDoc(doc(db, 'users', user.id), d);
   audit('user-edit', null, null, user.displayName, ch.join(', '));
@@ -613,6 +614,56 @@ export async function setBoutique(week, name, total) {
 export async function deleteBoutique(r) {
   await deleteDoc(doc(db, 'boutique', r.id));
   audit('remove', null, r.week, r.name, 'Boutique');
+}
+
+/* ---------- Planning évènements ---------- */
+export async function getEvUrl() {
+  try { const s = await getDoc(doc(db, 'meta', 'evenements')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setEvUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'evenements'), { url });
+  audit('discord-config', null, null, '', 'salon Discord des évènements configuré');
+}
+export function watchEvPlan(cb, onErr) {
+  return onSnapshot(collection(db, 'evplan'), (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))), onErr);
+}
+function evText(e, kind) {
+  const [y, m, d] = e.date.split('-');
+  const head = kind === 'rappel' ? '⏰ **Rappel évènement**' : '📅 **Nouvel évènement**';
+  return head + '\n**' + absEsc(e.title) + '**\n**Date :** ' + d + '/' + m + '/' + y + (e.time ? ' à ' + e.time : '') + (e.place ? '\n**Lieu :** ' + absEsc(e.place) : '') + (e.note ? '\n' + absEsc(e.note) : '');
+}
+async function postEvent(e, kind) {
+  const url = await getEvUrl();
+  if (!url) throw new Error('Le salon Discord des évènements n’est pas configuré : demande à un admin (Paramètres).');
+  const role = (await getDiscordCfg()).role;
+  const ping = role ? '<@&' + role + '>\n' : '';
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Évènements Umami', content: ping + evText(e, kind), allowed_mentions: { roles: role ? [role] : [] } }) });
+  } catch (x) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé le message (' + resp.status + ').');
+  }
+}
+export async function addEvent(o) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(o.date))) bad('Date invalide.');
+  const t = String(o.time || '').trim();
+  if (t && !/^\d{2}:\d{2}$/.test(t)) bad('Heure invalide.');
+  const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const e = { date: o.date, time: t, title: cleanStr(o.title, 100, 'Titre'), place: clip(o.place, 100), note: clip(o.note, 400), ts: Date.now(), by: auth.currentUser.uid, byName: me.displayName };
+  await setDoc(doc(db, 'evplan', uid()), e);
+  audit('add', null, o.date, e.title, 'Planning évènements');
+  if (o.announce) await postEvent(e, 'nouveau');
+}
+export async function remindEvent(e) { await postEvent(e, 'rappel'); }
+export async function deleteEvent(e) {
+  await deleteDoc(doc(db, 'evplan', e.id));
+  audit('remove', null, e.date, e.title, 'Planning évènements');
 }
 
 /* ---------- Demandes RS boutique ---------- */
