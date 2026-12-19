@@ -666,6 +666,38 @@ export async function deleteEvent(e) {
   audit('remove', null, e.date, e.title, 'Planning évènements');
 }
 
+/* ---------- Boîte à idées / signalements ---------- */
+export async function getIdeaUrl() {
+  try { const s = await getDoc(doc(db, 'meta', 'suggestions')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }
+}
+export async function setIdeaUrl(url) {
+  url = String(url || '').trim();
+  if (!HOOK.test(url)) throw new Error('Ce lien n’est pas une adresse de webhook Discord valide.');
+  await setDoc(doc(db, 'meta', 'suggestions'), { url });
+  audit('discord-config', null, null, '', 'salon Discord des suggestions configuré');
+}
+export function ideaText(o) {
+  return (o.kind === 'signalement' ? '🚨 **Signalement**' : '💡 **Suggestion**') + '\n**De :** ' + (o.anon ? 'Anonyme' : absEsc(o.from)) + '\n\n' + absEsc(o.text);
+}
+export async function sendIdea(o) {
+  const kind = o.kind === 'signalement' ? 'signalement' : 'suggestion';
+  const text = String(o.text || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim();
+  if (text.length < 3) bad('Écris ton message.');
+  if (text.length > 1000) bad('Message trop long (1000 caractères maximum).');
+  const url = await getIdeaUrl();
+  if (!url) throw new Error('Le salon Discord n’est pas encore configuré. Demande à un admin.');
+  let resp;
+  try {
+    resp = await fetch(url + '?wait=true', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: kind === 'signalement' ? 'Signalements Umami' : 'Suggestions Umami', content: ideaText({ kind, text, anon: !!o.anon, from: me.displayName }), allowed_mentions: { parse: [] } }) });
+  } catch (e) { throw new Error('Envoi impossible : pas de connexion à Discord.'); }
+  if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 401) throw new Error('Le salon Discord n’existe plus : demande à un admin de refaire le webhook.');
+    if (resp.status === 429) throw new Error('Discord demande d’attendre un peu. Réessaie dans quelques secondes.');
+    throw new Error('Discord a refusé l’envoi (erreur ' + resp.status + ').');
+  }
+}
+
 /* ---------- Demandes RS boutique ---------- */
 export async function getReqUrl() {
   try { const s = await getDoc(doc(db, 'meta', 'demandes')); return s.exists() ? String(s.data().url || '') : ''; } catch (e) { return ''; }

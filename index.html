@@ -423,6 +423,12 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
     <div id="dmBody"></div>
   </div>
 </section>
+<section id="idees" class="company" hidden>
+  <div class="band"><div class="wrap" id="idBandIn"></div></div>
+  <div class="wrap">
+    <div id="idBody"></div>
+  </div>
+</section>
 <section id="absences" class="company" hidden>
   <div class="band"><div class="wrap" id="abBandIn"></div></div>
   <div class="wrap">
@@ -536,6 +542,15 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;
         <button class="btn primary" type="submit" id="dmBtnSave">Enregistrer</button>
       </div>
       <p class="hint" id="dmState" role="status"></p>
+    </form>
+    <form class="addform teamform" id="idForm" autocomplete="off">
+      <h3>Salon Discord des suggestions et signalements</h3>
+      <p class="sub">Colle le lien du webhook du salon où arrivent les idées et les signalements.</p>
+      <div class="fields">
+        <div class="field wide"><label for="idUrl">Lien du webhook</label><input id="idUrl" type="text" maxlength="400" placeholder="https://discord.com/api/webhooks/…" autocapitalize="none" spellcheck="false"></div>
+        <button class="btn primary" type="submit" id="idBtnSave">Enregistrer</button>
+      </div>
+      <p class="hint" id="idState" role="status"></p>
     </form>
     <form class="addform teamform" id="abForm" autocomplete="off">
       <h3>Salon Discord des absences</h3>
@@ -654,7 +669,7 @@ var state={status:'loading',tab:'marlowe',avent:[],vendor:false,monday:mondayOf(
   roster:[],rosterLoaded:false,journal:[],users:[],me:null,admin:false,q:'',adding:false,form:{},resetFor:null,uRole:'staff'};
 var BT=['boutique','releve','demandes','planning'];
 var RHT=['recrutement'];
-var VT=BT.concat(['absences','halloffame','demission']);
+var VT=BT.concat(['absences','halloffame','demission','idees']);
 var GRADES={stagiaire:{label:'Vendeur stagiaire',fixe:5000,rate:0.10},vendeur:{label:'Vendeur',fixe:10000,rate:0.15},confirme:{label:'Vendeur confirmé',fixe:15000,rate:0.20}};
 var RSB_PAY={fixe:30000,rate:0.10},MIN_HB=420;
 var idleTimer=null,toastTimer=null,unsubs=[],weekUnsub=null,boutUnsub=null,plUnsub=null,hbUnsub=null;
@@ -857,7 +872,7 @@ function renderTabs(){
   var groups=[
     ['Paniers repas',[coItem('marlowe'),coItem('lsevent'),coItem('dot')]],
     ['Déclarations',[coItem('tickets'),coItem('hours'),coItem('resa')]],
-    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');}),item(state.tab==='demission','tab-dem','#c9a35a','logo-umami.png','','Démission','Déclarer un départ',function(){go('demission');})]],
+    ['Vie du restaurant',[item(state.tab==='absences','tab-absences','#c9a35a','logo-umami.png','','Absences','Déclarer une absence',function(){go('absences');}),item(state.tab==='halloffame','tab-fame','#dcae52','logo-umami.png','','Hall of Fame','Records et employé de la semaine',function(){go('halloffame');}),item(state.tab==='demission','tab-dem','#c9a35a','logo-umami.png','','Démission','Déclarer un départ',function(){go('demission');}),item(state.tab==='idees','tab-idees','#c9a35a','logo-umami.png','','Boîte à idées','Suggestions et signalements',function(){go('idees');})]],
     ['RH',[item(state.tab==='recrutement','tab-rec','#c9a35a','logo-umami.png','','Recrutement','Fiche de recrutement',function(){go('recrutement');})]],
     ['Pôle boutique',[item(state.tab==='boutique','tab-bout','#c9a35a','logo-umami.png','','Boutique','Classement des vendeurs',function(){go('boutique');}),item(state.tab==='releve','tab-rel','#c9a35a','logo-umami.png','','Relevé d’heures','Tes heures en service',function(){go('releve');}),item(state.tab==='demandes','tab-dem2','#c9a35a','logo-umami.png','','Demandes RS','Congé, matériel, question',function(){go('demandes');}),item(state.tab==='planning','tab-plan','#c9a35a','logo-umami.png','','Planning boutique','Qui est présent quand',function(){go('planning');})]],
     ['Évènements',[item(state.tab==='avent','tab-avent','#d9a441','logo-umami.png','','Calendrier de l’avent',avd?'Case du jour : '+avd:'24 cases',function(){go('avent');}),item(state.tab==='evplan','tab-evp','#d9a441','logo-umami.png','','Planning évènements','Les prochains évènements',function(){go('evplan');})]]
@@ -901,7 +916,7 @@ function go(hash){
   setTab(hash);
 }
 function setTab(hash){
-    var ok=hash==='avent'||hash==='evplan'||hash==='absences'||hash==='halloffame'||hash==='demission'||(BT.indexOf(hash)>=0&&(state.admin||state.vendor))||(hash==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
+    var ok=hash==='idees'||hash==='avent'||hash==='evplan'||hash==='absences'||hash==='halloffame'||hash==='demission'||(BT.indexOf(hash)>=0&&(state.admin||state.vendor))||(hash==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hash;})||((hash==='journal'||hash==='equipe'||hash==='parametres'||hash==='recap')&&state.admin);
   if(state.vendor)ok=VT.indexOf(hash)>=0;
   state.tab=ok?hash:(state.vendor?'boutique':'marlowe');state.q='';state.adding=false;state.form={};
   renderAll();
@@ -910,13 +925,14 @@ function setTab(hash){
 /* ---------- Rendu : panneau entreprise ---------- */
 function cur(){return CBY[state.tab]||null;}
 function renderPanel(){
-  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique',isQ=state.tab==='demandes',isL=state.tab==='planning',isH=state.tab==='releve',isC=state.tab==='recrutement',isE=state.tab==='evplan';
-  var isV=!!state.vendor;$('#boutique').hidden=!isP;$('#demandes').hidden=!isQ;$('#planning').hidden=!isL;$('#releve').hidden=!isH;$('#recrut').hidden=!isC;$('#evplan').hidden=!isE;$('#side').hidden=false;$('#app').classList.remove('solo');
-  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH||isC||isE;$('#settings').hidden=!isS;if(isS&&state.admin)loadRhHooksAdmin();$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ||isC||isE;
+  var c=cur(),isJ=state.tab==='journal',isT=state.tab==='equipe',isA=state.tab==='avent',isB=state.tab==='absences',isS=state.tab==='parametres',isR=state.tab==='recap',isF=state.tab==='halloffame',isD=state.tab==='demission',isP=state.tab==='boutique',isQ=state.tab==='demandes',isL=state.tab==='planning',isH=state.tab==='releve',isC=state.tab==='recrutement',isE=state.tab==='evplan',isI=state.tab==='idees';
+  var isV=!!state.vendor;$('#boutique').hidden=!isP;$('#demandes').hidden=!isQ;$('#planning').hidden=!isL;$('#releve').hidden=!isH;$('#recrut').hidden=!isC;$('#evplan').hidden=!isE;$('#idees').hidden=!isI;$('#side').hidden=false;$('#app').classList.remove('solo');
+  $('#fame').hidden=!isF;$('#demission').hidden=!isD;$('#panel').hidden=isJ||isT||isA||isB||isS||isR||isF||isD||isP||isQ||isL||isH||isC||isE||isI;$('#settings').hidden=!isS;if(isS&&state.admin)loadRhHooksAdmin();$('#recap').hidden=!isR;$('#journal').hidden=!isJ;$('#team').hidden=!isT;$('#advent').hidden=!isA;$('#absences').hidden=!isB;$('#weekbar').hidden=isJ||isT||isA||isB||isS||isF||isD||isQ||isC||isE||isI;
   if(isA){renderAdvent();return;}
   if(isB){renderAbsences();return;}
   if(isF){renderFame();return;}
   if(isE){renderEvPlan();return;}
+  if(isI){renderIdees();return;}
   if(isP){renderBoutique();return;}
   if(isQ){renderDemandes();return;}
   if(isH){renderReleve();return;}
@@ -1162,7 +1178,7 @@ function renderTools(){
 function renderData(){
   if(state.status!=='ready')return;
   renderTop();renderTabs();renderWeek();
-  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission'||state.tab==='boutique'||state.tab==='demandes'||state.tab==='planning'||state.tab==='releve'||state.tab==='recrutement'||state.tab==='evplan')return;
+  if(state.tab==='journal'||state.tab==='equipe'||state.tab==='avent'||state.tab==='absences'||state.tab==='parametres'||state.tab==='halloffame'||state.tab==='demission'||state.tab==='boutique'||state.tab==='demandes'||state.tab==='planning'||state.tab==='releve'||state.tab==='recrutement'||state.tab==='evplan'||state.tab==='idees')return;
   if(state.tab==='recap'){renderRecap();return;}
   renderTiles();renderTable();
 }
@@ -2024,6 +2040,24 @@ function renderAdvent(){
 function renderAventData(){if(state.tab==='avent'&&AV.sub==='clients')advTable();}
 
 /* ---------- Absences ---------- */
+var ID={kind:'suggestion',text:'',anon:false};
+function renderIdees(){
+  var sec=$('#idees');sec.style.setProperty('--brand','#c9a35a');sec.style.setProperty('--on-brand','#1a1208');
+  var inner=$('#idBandIn');inner.textContent='';
+  inner.append(h('img',{src:'logo-umami.png',alt:'Umami'}),h('div',{},h('h2',{text:'Boîte à idées'}),h('p',{text:'Une idée pour le restaurant ou un problème à signaler ? Écris-le ici : le message part sur Discord pour la direction.'})));
+  var body=$('#idBody');body.textContent='';
+  var form=h('form',{class:'addform',autocomplete:'off',onsubmit:function(e){e.preventDefault();
+    var t=clean(ID.text);if(t.length<3){toast('Écris ton message.',true);return;}
+    var b=$('#idSend');b.disabled=true;
+    run(function(){return fb.sendIdea({kind:ID.kind,text:ID.text.trim(),anon:ID.anon});}).then(function(ok){b.disabled=false;if(ok){ID.text='';toast(ID.kind==='signalement'?'Signalement envoyé.':'Suggestion envoyée.');renderIdees();}});}},
+    h('h3',{text:'Nouveau message'}),
+    h('div',{class:'fields'},
+      h('div',{class:'field'},h('label',{for:'idKind',text:'Type'}),h('select',{id:'idKind',onchange:function(e){ID.kind=e.target.value;}},[['suggestion','💡 Suggestion'],['signalement','🚨 Signalement']].map(function(k){return h('option',{value:k[0],text:k[1],selected:ID.kind===k[0]?true:null});}))),
+      h('div',{class:'field wide'},h('label',{for:'idText',text:'Message'}),h('textarea',{id:'idText',rows:'5',maxlength:'1000',style:'width:100%',oninput:function(e){ID.text=e.target.value;}},ID.text))),
+    h('label',{style:'display:flex;gap:8px;align-items:center;margin:8px 0'},h('input',{type:'checkbox',id:'idAnon',checked:ID.anon?true:null,onchange:function(e){ID.anon=e.target.checked;}}),h('span',{text:'Rester anonyme (ton nom n’apparaît pas)'})),
+    h('div',{class:'formfoot'},h('button',{class:'btn primary',type:'submit',id:'idSend'},'Envoyer sur Discord')));
+  body.append(form);
+}
 var AB={nom:'',prenom:'',from:'',to:''};
 function absMsg(){
   if(!clean(AB.nom)||!clean(AB.prenom)||!AB.from)return '';
@@ -2174,6 +2208,7 @@ function loadDiscordBox(){
   fb.getEvUrl().then(function(u){$('#evUrl').value=u||'';$('#evState').textContent=u?'Salon configuré.':'Pas encore configuré : les évènements ne partiront pas.';});
   fb.getReqUrl().then(function(u){$('#rqUrl').value=u||'';$('#rqState').textContent=u?'Salon configuré.':'Pas encore configuré : les demandes ne partiront pas.';});
   fb.getDemUrl().then(function(u){$('#dmUrl').value=u||'';$('#dmState').textContent=u?'Salon configuré.':'Pas encore configuré : les démissions ne partiront pas.';});
+  fb.getIdeaUrl().then(function(u){$('#idUrl').value=u||'';$('#idState').textContent=u?'Salon configuré.':'Pas encore configuré : les messages ne partiront pas.';});
   fb.getAbsUrl().then(function(u){$('#abUrl').value=u||'';$('#abState').textContent=u?'Salon configuré.':'Pas encore configuré : les absences ne partiront pas.';});
   fb.getDiscordCfg().then(function(c){$('#dcUrl').value=c.url||'';$('#dcRole').value=c.role||'';$('#dcState').textContent=c.url?(c.role?'Salon configuré, ping @employés actif.':'Salon configuré, mais sans ID de rôle : aucun ping.'):'Pas encore configuré : aucun message ne part sur Discord.';});
 }
@@ -2224,6 +2259,10 @@ $('#dmForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#dmBtnSave');b.disabled=true;
   run(function(){return fb.setDemUrl($('#dmUrl').value);}).then(function(ok){if(ok){toast('Salon des démissions enregistré.');loadDiscordBox();}b.disabled=false;});
 });
+$('#idForm').addEventListener('submit',function(e){
+  e.preventDefault();var b=$('#idBtnSave');b.disabled=true;
+  run(function(){return fb.setIdeaUrl($('#idUrl').value);}).then(function(ok){if(ok){toast('Salon des suggestions enregistré.');loadDiscordBox();}b.disabled=false;});
+});
 $('#abForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#abBtnSave');b.disabled=true;
   run(function(){return fb.setAbsUrl($('#abUrl').value);}).then(function(ok){if(ok){toast('Salon des absences enregistré.');loadDiscordBox();}b.disabled=false;});
@@ -2260,7 +2299,7 @@ function enter(u){
   stopWatch();
   if(u.mustChange){setGate('changepw');return;}
   var hs=location.hash.replace('#','');
-  state.tab=state.vendor?(VT.indexOf(hs)>=0?hs:'boutique'):(hs==='avent'||hs==='evplan'||hs==='absences'||hs==='halloffame'||hs==='demission'||(BT.indexOf(hs)>=0&&state.admin)||(hs==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
+  state.tab=state.vendor?(VT.indexOf(hs)>=0?hs:'boutique'):(hs==='idees'||hs==='avent'||hs==='evplan'||hs==='absences'||hs==='halloffame'||hs==='demission'||(BT.indexOf(hs)>=0&&state.admin)||(hs==='recrutement'&&(state.admin||state.rh))||COMPANIES.some(function(c){return c.hash===hs;})||((hs==='journal'||hs==='equipe'||hs==='parametres'||hs==='recap')&&state.admin))?hs:'marlowe';
   setGate('ready');renderAll();
   {unsubs.push(fb.watchProfiles(function(l){state.profiles=l;myAvatar();renderFameData();},onWatchErr));unsubs.push(fb.watchFame(function(l){state.fame=l;renderFameData();},onWatchErr));}
   if(!state.vendor)unsubs.push(fb.watchEvPlan(function(l){state.evp=l;renderEvData();},onWatchErr));
