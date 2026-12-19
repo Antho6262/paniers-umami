@@ -272,6 +272,11 @@ button.navt[aria-expanded=false] .chev{transform:rotate(-90deg)}
 .tools .grow{margin-left:auto}
 .addform{display:grid;gap:14px;padding:16px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--brand) 50%,var(--line));border-radius:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 12%,var(--panel)),var(--panel))}
 .addform h3{font:800 20px/1.1 var(--display)}
+#settings .addform.fold>h3{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;user-select:none}
+#settings .addform.fold>h3::after{content:'▾';font-size:16px;transition:transform .15s}
+#settings .addform.fold:not(.open)>h3::after{transform:rotate(-90deg)}
+#settings .addform.fold:not(.open)>*:not(h3){display:none}
+#settings .addform.fold:not(.open){padding-bottom:18px}
 .fields{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
 .field{display:grid;gap:6px;min-width:0}
 .field label,.field .lab{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
@@ -2246,6 +2251,12 @@ function renderTeam(){
 $('#dcForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#dcBtn');b.disabled=true;
   run(function(){return fb.setDiscord($('#dcUrl').value,$('#dcRole').value);}).then(function(ok){if(ok){toast('Salon Discord enregistré.');loadDiscordBox();}b.disabled=false;});
+});
+document.querySelectorAll('#settings .addform').forEach(function(f){
+  var t=f.querySelector('h3');if(!t)return;
+  f.classList.add('fold');t.setAttribute('role','button');t.tabIndex=0;t.setAttribute('aria-expanded','false');
+  var tg=function(){var o=f.classList.toggle('open');t.setAttribute('aria-expanded',o?'true':'false');};
+  t.addEventListener('click',tg);t.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tg();}});
 });
 $('#evHookForm').addEventListener('submit',function(e){
   e.preventDefault();var b=$('#evBtnSave');b.disabled=true;
