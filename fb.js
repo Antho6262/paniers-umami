@@ -433,6 +433,14 @@ export async function updateUser(user, patch) {
   await updateDoc(doc(db, 'users', user.id), d);
   audit('user-edit', null, null, user.displayName, ch.join(', '));
 }
+export async function removeUser(user, all) {
+  if (user.active) bad('Désactive d’abord le compte.');
+  const b = writeBatch(db);
+  all.filter(u => u.username === user.username).forEach(u => b.delete(doc(db, 'users', u.id)));
+  b.delete(doc(db, 'usernames', user.username));
+  await b.commit();
+  audit('user-edit', null, null, user.displayName, 'compte supprimé');
+}
 /* Sans serveur, un mot de passe ne peut pas être changé pour quelqu'un d'autre : on crée un nouveau compte pour le même identifiant et on désactive l'ancien. */
 export async function resetUser(user, password, newIdu) {
   const pw = checkPassword(password), ver = (user.ver || 1) + 1;
